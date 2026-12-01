@@ -38,7 +38,7 @@ def _for_ai(brief: dict) -> bool:
 
 
 def _public(brief: dict) -> dict:
-    return {k: brief[k] for k in ("id", "code", "grade", "area", "description", "score")}
+    return {**{k: brief[k] for k in ("id", "code", "grade", "area", "description", "score")}, "is_base": bool(brief.get("is_base"))}
 
 
 async def build_view(repo: ISkillRelationRepository, student_id: str, skill_id: str) -> Optional[dict]:
@@ -186,9 +186,13 @@ class SkillRelationUseCases:
         def change(doc: dict) -> None:
             removed.append(len(doc["related"]))
             doc["related"] = []
+            if removed[0]:
+                doc.pop("adaptation_id", None)
 
         await self.repository.mutate(student_id, skill_id, change, user)
-        return Result.ok({"removed": removed[0]})
+        # as adaptações foram escritas a partir das relações: removeu relação, elas deixam de valer
+        erased = await self.repository.clear_adaptations(student_id, skill_id, user) if removed[0] else 0
+        return Result.ok({"removed": removed[0], "adaptations_removed": erased})
 
     async def delete(self, student_id: str, relation_id: str, user: dict) -> Result:
         skill_id = await self.repository.find_skill_of_relation(student_id, relation_id)
@@ -197,8 +201,10 @@ class SkillRelationUseCases:
 
         def change(doc: dict) -> None:
             doc["related"] = [r for r in doc["related"] if r.get("id") != relation_id]
+            doc.pop("adaptation_id", None)
 
         await self.repository.mutate(student_id, skill_id, change, user)
+        await self.repository.clear_adaptations(student_id, skill_id, user)  # as adaptações dependiam das relações
         return Result.ok(True)
 
 
