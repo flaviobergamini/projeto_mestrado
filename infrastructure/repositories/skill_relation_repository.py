@@ -1,11 +1,12 @@
 """Grafo de relações do aluno: um documento JSON por habilidade finalística (tabela student_skill_graphs)."""
 import json
+import uuid
 from typing import Callable, Optional
 from sqlalchemy import select
 
 from core.interfaces.i_skill_relation_repository import ISkillRelationRepository, SkillRelationError  # noqa: F401
 from infrastructure.database_context.database import Database
-from infrastructure.models.bncc import BnccSkill, StudentSkillScore
+from infrastructure.models.bncc import BnccSkill, StudentSkillScore, StudentSkillEvent
 from infrastructure.models.skill_relation import StudentSkillGraph
 from core.services.skill_actions import normalize_adaptations, dump_adaptations, with_ids
 from infrastructure.repositories.responsibles import default_responsible, fill_responsibles
@@ -115,7 +116,8 @@ class SkillRelationRepository(ISkillRelationRepository):
                 select(BnccSkill).where(BnccSkill.id.in_(skill_ids), BnccSkill.deleted == False))).scalars().all()}  # noqa: E712
             scores = {sc.skill_id: sc for sc in (await session.execute(select(StudentSkillScore).where(
                 StudentSkillScore.student_id == student_id, StudentSkillScore.skill_id.in_(skill_ids)))).scalars().all()}
-            return {i: _brief(s, (scores[i].score or 0) if i in scores else 0, (scores[i].observation or "") if i in scores else "")
+            return {i: {**_brief(s, (scores[i].score or 0) if i in scores else 0, (scores[i].observation or "") if i in scores else ""),
+                        "is_base": bool(scores[i].is_base) if i in scores else False}
                     for i, s in skills.items()}
 
     async def plan_adaptations(self, student_id: str, skill_id: str) -> list[dict]:
@@ -152,6 +154,21 @@ class SkillRelationRepository(ISkillRelationRepository):
             row.actions = dump_adaptations(groups)
             await session.commit()
             return groups[idx]["id"]
+
+    async def clear_adaptations(self, student_id: str, skill_id: str, user: dict) -> int:
+        async with self.database.session() as session:
+            row = await session.get(StudentSkillScore, (student_id, skill_id))
+            total = len(normalize_adaptations(row.actions)) if row else 0
+            if not row or not (total or row.adaptation or row.justification):
+                return 0
+            row.actions = row.adaptation = row.justification = None
+            session.add(StudentSkillEvent(
+                id=str(uuid.uuid4()), student_id=student_id, skill_id=skill_id, kind="plan",
+                old_score=row.score, new_score=row.score, note="Adaptações apagadas porque uma relação foi removida.",
+                user_id=user.get("user_id"), username=user.get("username"),
+            ))
+            await session.commit()
+            return total
 
     async def candidates(self, student_id: str, exclude_skill_id: str) -> list[dict]:
         async with self.database.session() as session:

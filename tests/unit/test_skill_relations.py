@@ -52,6 +52,10 @@ class Repo:
         self.plan = [{"id": gid, "adaptation": adaptation, "justification": justification, "actions": [{"id": "", "action": a} for a in actions]}]
         return gid
 
+    async def clear_adaptations(self, sid, kid, user):
+        n, self.plan = len(self.plan), []
+        return n
+
     async def candidates(self, sid, kid):
         return [s for k, s in SKILLS.items() if k != kid and (s["score"] > 0 or s["observation"])]
 
@@ -228,3 +232,21 @@ def test_ai_gets_five_stars_and_zero_stars_only_with_observation():
         {"grade": "1º ano", "areas": [{"area": "LP", "skills": [skill("SEMOBS", 0), skill("COMOBS", 0, "obs"), skill("CINCO", 5)]}]},
         {"grade": "2º ano", "areas": [{"area": "Mat", "skills": [skill("OUTRA", 0)]}]}]}, {})
     assert "COMOBS" in text and "CINCO" in text and "SEMOBS" not in text and "2º ano" not in text and "0=2" not in text
+
+
+def test_removing_any_relation_erases_all_adaptations_and_bringing_it_back_does_not_restore_them():
+    for how in ("one", "all"):
+        repo = Repo()
+        uc = _uc(repo)
+        rid = asyncio.run(uc.create("s1", "k1", {"related_skill_id": "a"}, USER)).value["id"]
+        asyncio.run(uc.create("s1", "k1", {"related_skill_id": "b"}, USER))
+        repo.plan, repo.doc["adaptation_id"] = [{"id": "g1"}, {"id": "g2"}], "g1"
+        asyncio.run(uc.delete("s1", rid, USER) if how == "one" else uc.clear("s1", "k1", USER))
+        assert repo.plan == [] and "adaptation_id" not in repo.doc, how
+        asyncio.run(uc.create("s1", "k1", {"related_skill_id": "a"}, USER))
+        assert asyncio.run(build_view(repo, "s1", "k1"))["adaptations"] == []
+    empty = Repo()
+    empty.plan = [{"id": "g1"}]
+    asyncio.run(_uc(empty).clear("s1", "k1", USER))  # nada removido: nada se apaga
+    assert empty.plan == [{"id": "g1"}]
+

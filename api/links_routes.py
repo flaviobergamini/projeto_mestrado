@@ -4,8 +4,10 @@ from pydantic import BaseModel
 from typing import Optional
 from dependency_injector.wiring import inject, Provide
 
-from api.dependencies import get_current_user, require_write
-from api.student_access import student_scope_condition
+from api.dependencies import get_current_user, require_roles, require_write
+from api.student_access import accessible_among, ensure_student_access, student_scope_condition
+from infrastructure.database_context.database import Database
+from core.use_case.links.parent_links_use_cases import ParentLinksUseCases
 from core.kernel.container import Container
 from core.kernel.result import Result
 from core.use_case.links.links_use_cases import (
@@ -24,6 +26,10 @@ class SetTeachersBody(BaseModel):
 
 class SetStudentsBody(BaseModel):
     student_ids: list[str]
+
+
+class SetParentsBody(BaseModel):
+    parent_ids: list[str]
 
 
 def _unwrap(result: Result):
@@ -88,6 +94,41 @@ async def set_teacher_students(
     use_case: SetTeacherStudentsUseCase = Depends(Provide[Container.set_teacher_students_use_case]),
 ):
     return _unwrap(await use_case.execute(teacher_id, body.student_ids))
+
+
+@router.get("/parents")
+@inject
+async def list_parents(
+    current_user: dict = Depends(require_roles(*WRITERS)),
+    use_case: ParentLinksUseCases = Depends(Provide[Container.parent_links_use_cases]),
+):
+    """Contas de responsável que o usuário pode vincular."""
+    return _unwrap(await use_case.parents(student_scope_condition(current_user)))
+
+
+@router.get("/parent-links")
+@inject
+async def parent_links(
+    student_ids: str = Query("", description="ids separados por vírgula"),
+    current_user: dict = Depends(require_roles(*WRITERS)),
+    use_case: ParentLinksUseCases = Depends(Provide[Container.parent_links_use_cases]),
+    database: Database = Depends(Provide[Container.database]),
+):
+    visible = await accessible_among(database, current_user, student_ids.split(",")[:100])
+    return _unwrap(await use_case.by_students(sorted(visible)))
+
+
+@router.put("/students/{student_id}/parents")
+@inject
+async def set_student_parents(
+    student_id: str,
+    body: SetParentsBody,
+    current_user: dict = Depends(require_write(*WRITERS)),
+    use_case: ParentLinksUseCases = Depends(Provide[Container.parent_links_use_cases]),
+    database: Database = Depends(Provide[Container.database]),
+):
+    await ensure_student_access(database, current_user, student_id)
+    return _unwrap(await use_case.set_for_student(student_id, body.parent_ids, student_scope_condition(current_user)))
 
 
 @router.get("/relations")
