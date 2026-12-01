@@ -46,5 +46,9 @@ class ISkillRelationRepository(ABC):
         """Grava UMA adaptação no plano da finalística (atualiza a de `group_id`, senão cria) e devolve o id dela."""
 
     @abstractmethod
+    async def clear_adaptations(self, student_id: str, skill_id: str, user: dict) -> int:
+        """Apaga TODAS as adaptações do plano da finalística (registrando no histórico) e devolve quantas eram."""
+
+    @abstractmethod
     async def candidates(self, student_id: str, exclude_skill_id: str) -> list[dict]:
         """Candidatas da IA: habilidades do aluno com estrelas (1 a 5) ou com observação, com a observação de cada uma."""

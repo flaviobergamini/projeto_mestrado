@@ -49,6 +49,7 @@ from core.use_case.links.links_use_cases import (
     ListStudentsWithLinksUseCase, ListLinkableTeachersUseCase, SetStudentTeachersUseCase,
     SetTeacherStudentsUseCase, GetRelationsUseCase, ListStudentResponsiblesUseCase,
 )
+from core.use_case.links.parent_links_use_cases import ParentLinksUseCases
 from core.use_case.skill_plan.generate_skill_plan_draft_use_case import GenerateSkillPlanDraftUseCase
 from core.use_case.skill_plan.generate_skill_summary_use_case import GenerateSkillSummaryUseCase
 from infrastructure.repositories.functional_profile_repository import FunctionalProfileRepository
@@ -151,6 +152,7 @@ class Container(containers.DeclarativeContainer):
     list_student_responsibles_use_case = providers.Factory(ListStudentResponsiblesUseCase, repository=links_repository)
     set_teacher_students_use_case = providers.Factory(SetTeacherStudentsUseCase, repository=links_repository)
     get_relations_use_case = providers.Factory(GetRelationsUseCase, repository=links_repository)
+    parent_links_use_cases = providers.Factory(ParentLinksUseCases, repository=parent_student_link_repository)
 
     report_pdf_generator = providers.Factory(ReportPdfGenerator)
     list_kanban_cards_use_case = providers.Factory(kb_uc.ListKanbanCardsUseCase, repository=pei_kanban_repository)
