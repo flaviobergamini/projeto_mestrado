@@ -43,11 +43,18 @@ def _public(brief: dict) -> dict:
 
 async def build_view(repo: ISkillRelationRepository, student_id: str, skill_id: str) -> Optional[dict]:
     """O que a tela desenha: o documento JSON + dados vivos (código, descrição e ESTRELAS ATUAIS de cada nó)."""
-    info = await repo.skill_info(student_id, skill_id)
-    if not info:
-        return None
-    doc, revision = await repo.get_document(student_id, skill_id)
-    briefs = await repo.skill_briefs(student_id, [r["skill_id"] for r in doc["related"] if r.get("skill_id")])
+    if hasattr(repo, "load_view"):  # uma conexão só (o banco é remoto)
+        bundle = await repo.load_view(student_id, skill_id)
+        if not bundle:
+            return None
+        info, doc, revision, briefs, adaptations = (bundle[k] for k in ("info", "doc", "revision", "briefs", "adaptations"))
+    else:
+        info = await repo.skill_info(student_id, skill_id)
+        if not info:
+            return None
+        doc, revision = await repo.get_document(student_id, skill_id)
+        briefs = await repo.skill_briefs(student_id, [r["skill_id"] for r in doc["related"] if r.get("skill_id")])
+        adaptations = await repo.plan_adaptations(student_id, skill_id)
     relations = []
     for r in doc["related"]:  # tudo o que está no JSON aparece (a regra de 1 a 4 estrelas vale para CRIAR, não para esconder)
         is_field = r.get("kind") == "field"
@@ -62,8 +69,7 @@ async def build_view(repo: ISkillRelationRepository, student_id: str, skill_id: 
             "source": r.get("origin") or "manual", "created_by": None, "x": r.get("x"), "y": r.get("y"),
         })
     return {"skill": {k: v for k, v in info.items() if k != "observation"}, "relations": relations,
-            "revision": revision, "document": doc,
-            "adaptations": await repo.plan_adaptations(student_id, skill_id)}  # plano da finalística (alimenta o Kanban)
+            "revision": revision, "document": doc, "adaptations": adaptations}  # plano da finalística (alimenta o Kanban)
 
 
 async def build_ai_graph(repo: ISkillRelationRepository, student_id: str, skill_id: str, with_candidates: bool = False) -> Optional[dict]:
@@ -76,7 +82,8 @@ async def build_ai_graph(repo: ISkillRelationRepository, student_id: str, skill_
 
     def node(b: dict) -> dict:
         return {"code": b["code"], "grade": b["grade"], "area": b["area"], "description": b["description"],
-                "stars": b["score"], "observation": b.get("observation") or ""}
+                "stars": b["score"], "stars_justification": b.get("score_justification") or "",
+                "observation": b.get("observation") or ""}
 
     out = {
         "finalistic": node(info),

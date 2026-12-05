@@ -7,6 +7,7 @@ from dependency_injector.wiring import inject, Provide
 
 from api.dependencies import require_roles
 from core.kernel.container import Container
+from core.use_case.bncc.generate_skill_scores_use_case import GenerateSkillScoresUseCase
 from core.kernel.result import Result
 from core.use_case.bncc import bncc_use_cases as uc
 
@@ -62,6 +63,8 @@ class ScoreBody(BaseModel):
     indirect_only: Optional[bool] = None
     finalistic: Optional[bool] = None
     is_base: Optional[bool] = None
+    score_justification: Optional[str] = Field(None, max_length=2000)
+    confirm: Optional[bool] = None
     change_note: Optional[str] = Field(None, max_length=2000)
     evidence_card_ids: Optional[list[str]] = None
 
@@ -229,6 +232,28 @@ async def set_score(
     return _unwrap(await use_case.execute(
         student_id, skill_id, {k: getattr(body, k) for k in body.model_fields_set}, current_user,
     ))
+
+
+@router.post("/students/{student_id}/ai-scores")
+@inject
+async def generate_ai_scores(
+    student_id: str,
+    current_user: dict = Depends(require_roles(*WRITERS)),
+    use_case: GenerateSkillScoresUseCase = Depends(Provide[Container.generate_skill_scores_use_case]),
+):
+    """IA sugere as estrelas (não confirmadas) das habilidades com evidência no contexto do aluno."""
+    return _unwrap(await use_case.execute(student_id, current_user))
+
+
+@router.get("/students/{student_id}/ai-scores/preview")
+@inject
+async def preview_ai_scores(
+    student_id: str,
+    current_user: dict = Depends(require_roles(*WRITERS)),
+    use_case: GenerateSkillScoresUseCase = Depends(Provide[Container.generate_skill_scores_use_case]),
+):
+    """O que seria enviado à IA (anonimizado). Não chama a IA."""
+    return _unwrap(await use_case.preview(student_id))
 
 
 # ── relatórios ────────────────────────────────────────────────────────────────
