@@ -26,6 +26,22 @@ class RelationBody(BaseModel):
     y: Optional[float] = None
 
 
+class AdaptationAction(BaseModel):
+    id: Optional[str] = None
+    action: str = Field("", max_length=1000)
+
+
+class AdaptationItem(BaseModel):
+    id: Optional[str] = None
+    adaptation: str = Field("", max_length=4000)
+    justification: str = Field("", max_length=4000)
+    actions: list[AdaptationAction] = Field(default_factory=list, max_length=20)
+
+
+class AdaptationsBody(BaseModel):
+    adaptations: list[AdaptationItem] = Field(default_factory=list, max_length=10)
+
+
 class RelationPatch(BaseModel):
     adaptation: Optional[str] = Field(None, max_length=4000)
     actions: Optional[list[str]] = Field(None, max_length=10)
@@ -164,6 +180,20 @@ async def generate_adaptations(
 ):
     """IA escreve a adaptação e as ações de cada nó do grafo (grava no JSON; não sobrescreve edições manuais)."""
     return _unwrap(await use_case.execute(student_id, skill_id, current_user))
+
+
+@router.put("/students/{student_id}/skills/{skill_id}/adaptations")
+@inject
+async def save_adaptations(
+    student_id: str,
+    skill_id: str,
+    body: AdaptationsBody,
+    current_user: dict = Depends(require_roles(*WRITERS)),
+    use_case: SkillRelationUseCases = Depends(Provide[Container.skill_relation_use_cases]),
+):
+    """Grava a lista editada de adaptações da finalística (acrescentar, alterar e apagar)."""
+    return _unwrap(await use_case.save_adaptations(
+        student_id, skill_id, [a.model_dump() for a in body.adaptations], current_user))
 
 
 @router.put("/students/{student_id}/{relation_id}")

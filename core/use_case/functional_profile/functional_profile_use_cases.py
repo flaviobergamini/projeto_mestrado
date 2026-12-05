@@ -80,6 +80,7 @@ class GenerateFunctionalProfileUseCase:
             kanban_date_from=str(period_start) if period_start else None, kanban_date_to=str(period_end) if period_end else None,
         )
         prompt = self._prompt(student_id, student.get("school_id"), context, period_start, period_end, notes)
+        prompt = self.ai.reanonymize(prompt, name_map)  # orientações digitadas também passam pelo cofre
 
         raw: dict = {}
         last_error = ""
@@ -121,8 +122,8 @@ class GenerateFunctionalProfileUseCase:
             period = f"\nPeríodo de referência do perfil: {period_start or '?'} a {period_end or '?'}."
         extra = f"\nOrientações do avaliador: {notes.strip()}" if notes and notes.strip() else ""
         return (
-            "DADOS DO ALUNO (ANONIMIZADOS) — copie o identificador EXATAMENTE como fornecido ao citar o aluno ou a escola:\n"
-            f"- ID do aluno: {student_id}\n- ID da escola: {school_id or '(não informado)'}{period}{extra}\n\n"
+            "DADOS DO ALUNO (ANONIMIZADOS) — ao citar o aluno ou a escola, use EXATAMENTE os pseudônimos abaixo:\n"
+            f"- Aluno: [ALUNO]\n- Escola: {'[ESCOLA]' if school_id else '(não informada)'}{period}{extra}\n\n"
             f"=== CONTEXTO DO ALUNO (ANONIMIZADO) ===\n{context}\n\n"
             "Elabore agora o perfil funcional em JSON."
         )

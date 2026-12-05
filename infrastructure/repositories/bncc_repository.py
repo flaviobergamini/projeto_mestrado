@@ -49,10 +49,13 @@ def _plan_dict(row: Optional[StudentSkillScore], actor: Optional[dict] = None) -
         ],
         "can_assign_responsible": is_coordinator(actor) if actor else False,
         "experience_fields": _load_codes(row.correlated_codes) if row else [],
-        "ai_excluded": bool(row.ai_excluded) if row else False,
+        "ai_excluded": bool(row.ai_excluded) if row else True,
         "indirect_only": bool(row.indirect_only) if row else False,
         "finalistic": bool(row.finalistic) if row else False,
         "is_base": bool(row.is_base) if row else False,
+        "score_source": (row.score_source or "") if row else "",
+        "score_justification": (row.score_justification or "") if row else "",
+        "score_confirmed": bool(row.score_confirmed) if row else False,
         "in_plan": bool(row.in_plan) if row else False,
         "plan_ai_at": row.plan_ai_at.isoformat() if row and row.plan_ai_at else None,
     }
@@ -241,7 +244,7 @@ class BnccRepository(IBnccRepository):
             row = await session.get(StudentSkillScore, (student_id, skill_id))
             if not row:
                 row = StudentSkillScore(
-                    student_id=student_id, skill_id=skill_id, score=0, ai_excluded=False, in_plan=False,
+                    student_id=student_id, skill_id=skill_id, score=0, ai_excluded=True, in_plan=False,
                 )
                 session.add(row)
             old_score = row.score or 0
@@ -249,6 +252,17 @@ class BnccRepository(IBnccRepository):
                 raise BnccError("Habilidade com 5 estrelas: não pode mais ser alterada (peça à coordenação).")
             if "score" in fields and fields["score"] is not None:
                 row.score = int(fields["score"])
+                if row.score != old_score:  # nota mexida pelo professor: volta a precisar de confirmação
+                    row.score_source, row.score_confirmed = "teacher", False
+            if "score_justification" in fields and fields["score_justification"] is not None:
+                row.score_justification = fields["score_justification"].strip() or None
+            if fields.get("confirm") is not None:
+                if fields["confirm"]:
+                    if (row.score or 0) < 1:
+                        raise BnccError("Marque ao menos 1 estrela antes de confirmar.")
+                    if row.score_source == "ai" and not (row.score_justification or "").strip():
+                        raise BnccError("Nota dada pela IA: a justificativa é obrigatória para confirmar.")
+                row.score_confirmed = bool(fields["confirm"])
             if "observation" in fields:
                 row.observation = (fields["observation"] or "").strip() or None
             for key in ("summary", "adaptation", "justification"):
@@ -268,6 +282,14 @@ class BnccRepository(IBnccRepository):
             if "indirect_only" in fields and fields["indirect_only"] is not None:
                 row.indirect_only = bool(fields["indirect_only"])
             if "finalistic" in fields and fields["finalistic"] is not None:
+                if row.finalistic and not fields["finalistic"]:
+                    graph = await session.get(StudentSkillGraph, (student_id, skill_id))
+                    try:
+                        has_relations = bool(graph and json.loads(graph.document or "{}").get("related"))
+                    except Exception:
+                        has_relations = False
+                    if has_relations:
+                        raise BnccError("Esta finalística tem relações: apague as relações antes de desmarcá-la.")
                 row.finalistic = bool(fields["finalistic"])
             if "is_base" in fields and fields["is_base"] is not None:
                 row.is_base = bool(fields["is_base"])
@@ -317,7 +339,7 @@ class BnccRepository(IBnccRepository):
                 continue
             target = await session.get(StudentSkillScore, (student_id, rid))
             if not target:
-                target = StudentSkillScore(student_id=student_id, skill_id=rid, score=0, ai_excluded=False, in_plan=False)
+                target = StudentSkillScore(student_id=student_id, skill_id=rid, score=0, ai_excluded=True, in_plan=False)
                 session.add(target)
             before = target.score or 0
             if before == score or (before >= 5 and user.get("role") not in LOCK_OVERRIDE_ROLES):
@@ -505,3 +527,42 @@ class BnccRepository(IBnccRepository):
             r.deleted = True
             await session.commit()
             return True
+
+
+    # ----- estrelas sugeridas pela IA -----
+    async def ai_score_targets(self, student_id: str, max_grade: int) -> list[dict]:
+        """Habilidades que a IA pode pontuar: 'Trabalhar com a IA' marcado, até o ano do aluno e SEM nenhuma estrela."""
+        async with self.database.session() as session:
+            rows = (await session.execute(
+                select(BnccSkill, StudentSkillScore)
+                .outerjoin(StudentSkillScore, and_(StudentSkillScore.skill_id == BnccSkill.id, StudentSkillScore.student_id == student_id))
+                .where(BnccSkill.deleted == False, BnccSkill.grade_from <= max_grade)  # noqa: E712
+                .order_by(BnccSkill.grade_order, BnccSkill.code)
+            )).all()
+            return [{"skill_id": sk.id, "code": sk.code, "grade": sk.grade, "area": sk.area, "description": sk.description,
+                     "score": (sc.score or 0) if sc else 0}
+                    for sk, sc in rows if sc and not sc.ai_excluded and not sc.score_confirmed and (sc.score or 0) == 0]
+
+    async def apply_ai_scores(self, student_id: str, picks: list[dict], user: dict) -> int:
+        """Grava as estrelas da IA como NÃO confirmadas (aparecem em azul). Pula as que o professor confirmou nesse meio-tempo."""
+        done = 0
+        async with self.database.session() as session:
+            for p in picks:
+                row = await session.get(StudentSkillScore, (student_id, p["skill_id"]))
+                if not row:
+                    row = StudentSkillScore(student_id=student_id, skill_id=p["skill_id"], score=0, ai_excluded=False, in_plan=False)
+                    session.add(row)
+                if row.ai_excluded or row.score_confirmed or (row.score or 0) > 0:  # só preenche habilidade sem estrela
+                    continue
+                old = row.score or 0
+                row.score, row.score_source, row.score_confirmed = p["stars"], "ai", False
+                row.score_justification = p["justification"]
+                row.updated_by_user_id, row.updated_by_username = user.get("user_id"), user.get("username")
+                session.add(StudentSkillEvent(
+                    id=str(uuid.uuid4()), student_id=student_id, skill_id=p["skill_id"], kind="ai_suggestion",
+                    old_score=old, new_score=p["stars"], note=f"Nota sugerida pela IA (aguarda confirmação): {p['justification']}",
+                    user_id=user.get("user_id"), username=user.get("username"),
+                ))
+                done += 1
+            await session.commit()
+        return done

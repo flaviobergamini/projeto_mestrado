@@ -43,11 +43,18 @@ def _public(brief: dict) -> dict:
 
 async def build_view(repo: ISkillRelationRepository, student_id: str, skill_id: str) -> Optional[dict]:
     """O que a tela desenha: o documento JSON + dados vivos (código, descrição e ESTRELAS ATUAIS de cada nó)."""
-    info = await repo.skill_info(student_id, skill_id)
-    if not info:
-        return None
-    doc, revision = await repo.get_document(student_id, skill_id)
-    briefs = await repo.skill_briefs(student_id, [r["skill_id"] for r in doc["related"] if r.get("skill_id")])
+    if hasattr(repo, "load_view"):  # uma conexão só (o banco é remoto)
+        bundle = await repo.load_view(student_id, skill_id)
+        if not bundle:
+            return None
+        info, doc, revision, briefs, adaptations = (bundle[k] for k in ("info", "doc", "revision", "briefs", "adaptations"))
+    else:
+        info = await repo.skill_info(student_id, skill_id)
+        if not info:
+            return None
+        doc, revision = await repo.get_document(student_id, skill_id)
+        briefs = await repo.skill_briefs(student_id, [r["skill_id"] for r in doc["related"] if r.get("skill_id")])
+        adaptations = await repo.plan_adaptations(student_id, skill_id)
     relations = []
     for r in doc["related"]:  # tudo o que está no JSON aparece (a regra de 1 a 4 estrelas vale para CRIAR, não para esconder)
         is_field = r.get("kind") == "field"
@@ -62,8 +69,7 @@ async def build_view(repo: ISkillRelationRepository, student_id: str, skill_id: 
             "source": r.get("origin") or "manual", "created_by": None, "x": r.get("x"), "y": r.get("y"),
         })
     return {"skill": {k: v for k, v in info.items() if k != "observation"}, "relations": relations,
-            "revision": revision, "document": doc,
-            "adaptations": await repo.plan_adaptations(student_id, skill_id)}  # plano da finalística (alimenta o Kanban)
+            "revision": revision, "document": doc, "adaptations": adaptations}  # plano da finalística (alimenta o Kanban)
 
 
 async def build_ai_graph(repo: ISkillRelationRepository, student_id: str, skill_id: str, with_candidates: bool = False) -> Optional[dict]:
@@ -76,7 +82,8 @@ async def build_ai_graph(repo: ISkillRelationRepository, student_id: str, skill_
 
     def node(b: dict) -> dict:
         return {"code": b["code"], "grade": b["grade"], "area": b["area"], "description": b["description"],
-                "stars": b["score"], "observation": b.get("observation") or ""}
+                "stars": b["score"], "stars_justification": b.get("score_justification") or "",
+                "observation": b.get("observation") or ""}
 
     out = {
         "finalistic": node(info),
@@ -177,6 +184,37 @@ class SkillRelationUseCases:
         await self.repository.mutate(student_id, skill_id, change, user)
         return Result.ok({"saved": len(positions)})
 
+    async def save_adaptations(self, student_id: str, skill_id: str, groups: list[dict], user: dict) -> Result:
+        """Edição manual da adaptação da finalística: acrescentar, alterar e apagar adaptações e ações."""
+        info = await self.repository.skill_info(student_id, skill_id)
+        if not info:
+            return Result.not_found("Habilidade não encontrada.")
+        if not info["finalistic"]:
+            return Result.bad_request("Só a finalística tem adaptação.")
+        clean = []
+        for g in groups:
+            adaptation = str(g.get("adaptation") or "").strip()
+            justification = str(g.get("justification") or "").strip()
+            actions = [{"id": a.get("id") or "", "action": str(a.get("action") or "").strip()}
+                       for a in (g.get("actions") or []) if str(a.get("action") or "").strip()]
+            if not (adaptation or justification or actions):
+                continue  # adaptação em branco: descartada
+            if not adaptation:
+                return Result.bad_request("Toda adaptação precisa do texto da adaptação.")
+            clean.append({"id": g.get("id") or "", "adaptation": adaptation, "justification": justification, "actions": actions})
+        try:
+            saved = await self.repository.replace_adaptations(student_id, skill_id, clean)
+        except SkillRelationError as e:
+            return Result.bad_request(str(e))
+        kept = {g["id"] for g in saved}
+
+        def change(doc: dict) -> None:  # a adaptação que a IA atualiza ao regerar pode ter sido apagada
+            if doc.get("adaptation_id") and doc["adaptation_id"] not in kept:
+                doc.pop("adaptation_id", None)
+
+        await self.repository.mutate(student_id, skill_id, change, user)
+        return Result.ok({"adaptations": saved})
+
     async def clear(self, student_id: str, skill_id: str, user: dict) -> Result:
         """Apaga todas as relações do grafo; a habilidade continua finalística, só que vazia."""
         if not await self.repository.skill_info(student_id, skill_id):
@@ -232,7 +270,7 @@ class GenerateSkillRelationsUseCase:
             extra["diary_summary_since"] = (date.today() - timedelta(days=30 * cfg["diary_summary_months"])).isoformat()
         context, name_map = await self.ai.build_context(student_id, cfg["sources"], **extra)
         prompt = (
-            f"ID do aluno (anonimizado): {student_id}\n\n=== CONTEXTO ===\n{context}\n\n"
+            f"Aluno: [ALUNO]\n\n=== CONTEXTO ===\n{context}\n\n"
             f"=== GRAFO (JSON) ===\n{json.dumps(graph, ensure_ascii=False, indent=1)}\n\n"
             f"=== LIMITES ===\nNo máximo {MAX_RELATIONS} relações novas. Use menos quando o caso pedir.\n\nGere o JSON."
         )
@@ -315,7 +353,7 @@ class GenerateRelationAdaptationsUseCase:
             extra["diary_summary_since"] = (date.today() - timedelta(days=30 * cfg["diary_summary_months"])).isoformat()
         context, name_map = await self.ai.build_context(student_id, cfg["sources"], **extra)
         prompt = self.ai.reanonymize(
-            f"ID do aluno (anonimizado): {student_id}\n\n=== CONTEXTO ===\n{context}\n\n"
+            f"Aluno: [ALUNO]\n\n=== CONTEXTO ===\n{context}\n\n"
             f"=== GRAFO (JSON) ===\n{json.dumps(graph, ensure_ascii=False, indent=1)}\n\nGere o JSON.", name_map)
         system = await self.prompts.get("skill_adaptations")
         return Result.ok({"system": system, "prompt": prompt, "name_map": name_map, "doc": doc, "sources": cfg["sources"]})

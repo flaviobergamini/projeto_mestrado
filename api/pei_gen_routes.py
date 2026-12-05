@@ -18,7 +18,7 @@ from infrastructure.repositories.student_repository import StudentRepository
 from infrastructure.services.rag_service import RagService
 from infrastructure.services.gemini_service import GeminiService
 from infrastructure.services.bncc_context import BnccContext, BNCC_USAGE_RULE
-from infrastructure.services.anonymization_service import AnonymizationService, deanonymize
+from infrastructure.services.anonymization_service import AnonymizationService, deanonymize, reanonymize
 from infrastructure.services.pdf_service import generate_pei_pdf
 from infrastructure.utils.date_range import broadest_date_from, broadest_date_to
 from infrastructure.utils.llm_guards import (
@@ -43,6 +43,8 @@ class GeneratePEIRequest(BaseModel):
     family_diary_date_to: Optional[str] = None
     therapy_diary_date_from: Optional[str] = None
     therapy_diary_date_to: Optional[str] = None
+    period_from: Optional[str] = None  # período geral, vale para todas as fontes com data
+    period_to: Optional[str] = None
 
 
 @router.post("/generate")
@@ -80,14 +82,16 @@ async def generate_pei(
             family_diary_date_to=body.family_diary_date_to,
             therapy_diary_date_from=body.therapy_diary_date_from,
             therapy_diary_date_to=body.therapy_diary_date_to,
+            period_from=body.period_from,
+            period_to=body.period_to,
         ),
         rag.build_rag_context(
             query="perfil completo do aluno: comportamento, socialização, habilidades, dificuldades, histórico escolar, família",
             student_id=body.student_id,
             limit=10,
             sources=body.sources,
-            date_from=broadest_date_from(body),
-            date_to=broadest_date_to(body),
+            date_from=body.period_from or broadest_date_from(body),
+            date_to=body.period_to or broadest_date_to(body),
         ),
     )
 
@@ -102,14 +106,14 @@ async def generate_pei(
     # Fica fora de `system_instruction` de propósito: como esse prompt é livremente
     # editável pelo admin, colocar a regra aqui garante que nunca seja removida por engano.
     anonymization_rule = (
-        "DADOS DO ALUNO (ANONIMIZADOS) — regra obrigatória: os identificadores abaixo "
+        "DADOS DO ALUNO (ANONIMIZADOS) — regra obrigatória: os pseudônimos abaixo "
         "substituem o nome real do aluno e da escola (limitação técnica do sistema, não "
         "ausência de informação). Sempre que for se referir ao aluno ou à escola pelo nome "
-        "no PEI, copie o identificador EXATAMENTE como fornecido abaixo, sem alterá-lo, "
+        "no PEI, copie o pseudônimo EXATAMENTE como está abaixo, sem alterá-lo, "
         "sem tentar adivinhar o nome real e sem usar um placeholder genérico como "
         '"[Nome do Aluno]" ou "[Nome da Escola]":\n'
-        f"- ID do aluno: {body.student_id}\n"
-        f"- ID da escola: {student.get('school_id') or '(não informado)'}"
+        "- Aluno: [ALUNO]\n"
+        "- Escola: [ESCOLA]"
     )
 
     # A regra de tabelas (igual para todos os alunos) vai primeiro, para o prefixo do prompt ser estável
@@ -124,7 +128,7 @@ Com base nos dados anonimizados abaixo, gere o PEI completo.
 {anon_context}
 
 === REGISTROS SIMILARES (RAG) ===
-{rag_context}
+{reanonymize(rag_context, deanon_map)}
 
 Gere o Plano Educacional Individualizado (PEI) completo para este aluno."""
 

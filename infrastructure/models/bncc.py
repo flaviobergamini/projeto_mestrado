@@ -43,11 +43,15 @@ class StudentSkillScore(Base):
     justification: Mapped[Optional[str]] = mapped_column(EncryptedText, nullable=True)
     actions: Mapped[Optional[str]] = mapped_column(EncryptedText, nullable=True)
     correlated_codes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # JSON list: campos de experiência (BNCC). Nome da coluna é histórico (antes: habilidades correlatas)
-    ai_excluded: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    ai_excluded: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")  # "Trabalhar com a IA" desmarcado por padrão
     in_plan: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     finalistic: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")  # raiz do conjunto de relações
     # base: apoia várias finalísticas (continua disponível para relacionar); nunca é finalística ao mesmo tempo
     is_base: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # estrelas: quem deu (ai | teacher), por quê, e se o professor confirmou (só as confirmadas vão para as relações)
+    score_source: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    score_justification: Mapped[Optional[str]] = mapped_column(EncryptedText, nullable=True)
+    score_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     indirect_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")  # "não trabalhar diretamente": só como relação
     plan_ai_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     updated_by_user_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)

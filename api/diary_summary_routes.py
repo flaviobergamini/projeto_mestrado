@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 from core.kernel.container import Container
+from infrastructure.services.anonymization_service import AnonymizationService, deanonymize
 from api.dependencies import get_current_user
 from core.permissions.roles import CAN_GENERATE_DIARY_SUMMARY, CAN_VIEW_DIARY_SUMMARY, ADMIN, PARENT
 from infrastructure.repositories.diary_repository import DiaryRepository
@@ -191,6 +192,7 @@ async def diary_summary_chat(
     gemini: GeminiService = Depends(Provide[Container.gemini_service]),
     usage_repo: AiUsageRepository = Depends(Provide[Container.ai_usage_repository]),
     prompt_repo: PromptRepository = Depends(Provide[Container.prompt_repository]),
+    anon_svc: AnonymizationService = Depends(Provide[Container.anonymization_service]),
 ):
     """Chat com a IA para elaborar o Resumo Diário, baseado nas entradas selecionadas."""
     _require_generate(current_user)
@@ -227,7 +229,10 @@ async def diary_summary_chat(
 
     entries_block = _format_entries_block(selected_entries)
     instruction = body.instruction_prompt.strip() or (await prompt_repo.get("diary_summary"))
-    system_prompt = f"{instruction}\n\n{entries_block}"
+    # Nada de nome ou dado pessoal vai para a IA: diários, instrução e pergunta passam pelo cofre do aluno
+    vault = await anon_svc.vault(body.student_id)
+    system_prompt = vault.scrub(
+        f"{instruction}\n\nO aluno é citado como [ALUNO]; use exatamente esse pseudônimo.\n\n{entries_block}")
 
     await chat_repo.add_message(
         session_id=session_id,
@@ -240,9 +245,10 @@ async def diary_summary_chat(
     try:
         answer, usage = await asyncio.to_thread(
             gemini.generate_text_tracked,
-            prompt=body.message,
+            prompt=vault.scrub(body.message),
             system_instruction=system_prompt,
         )
+        answer = deanonymize(answer, vault)
         await usage_repo.log(
             model=usage.model,
             operation="diary_summary_chat",

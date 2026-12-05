@@ -132,9 +132,9 @@ class GenerateKanbanCardSummaryUseCase:
             ctx = await self.skill_repository.skill_context(card["student_id"], card["skill_id"])
             if ctx and ctx["ai_excluded"]:
                 return Result.bad_request("Esta habilidade está marcada como 'não trabalhar com a IA'.")
-        _, name_map = await self.ai.build_context(card["student_id"], ["student"])
+        _, name_map = await self.ai.build_context(card["student_id"], ["student"])  # só o cofre (pseudônimos)
         prompt = (
-            f"ID do aluno (anonimizado): {card['student_id']}\n"
+            f"Aluno: [ALUNO]\n"
             f"Ação: {card['title']}\n"
             f"Adaptação: {card.get('adaptation') or '(vazio)'}\n"
             f"Justificativa: {card.get('description') or '(vazio)'}\n"

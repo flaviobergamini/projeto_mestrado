@@ -41,8 +41,10 @@ _RE_TITULO_NOME = re.compile(
     r"[A-ZÀ-Ý][\wÀ-ÿ'’-]+(?:\s+(?:d[aeo]s?|e)?\s*[A-ZÀ-Ý][\wÀ-ÿ'’-]+){0,3}"
 )
 _RE_ENDERECO = re.compile(
-    r"(?i)\b(?:endere[çc]o|resid[eê]ncia|resid(?:e|ente)\s+(?:na|no|em))\b\s*[:\-]?\s*[^\n]{0,120}"
-    r"|\b(?:rua|avenida|av\.|travessa|alameda|rodovia|estrada)\s+[^\n]{3,80}"
+    # "Endereço: ..." / "Residência: ..." (com dois-pontos) ou logradouro com nome próprio ("Rua das Flores, 123"):
+    # não apaga frases comuns como "brincou na rua com os colegas"
+    r"(?i:\b(?:endere[çc]o|resid[eê]ncia)\b\s*[:\-]\s*[^\n]{0,120})"
+    r"|\b(?:[Rr]ua|[Aa]venida|Av\.|[Tt]ravessa|[Aa]lameda|[Rr]odovia|[Ee]strada)\s+(?:d[aeo]s?\s+)?[A-ZÀ-Ý0-9][^\n;.]{1,60}"
 )
 # "Nome: Fulano de Tal" -> mantém o rótulo, troca o valor (até o fim da linha)
 _RE_CAMPO_NOME = re.compile(
@@ -58,7 +60,8 @@ def _strip_accents(text: str) -> str:
 def _word_pattern(value: str) -> re.Pattern:
     """Padrão do texto como palavra inteira, sem diferenciar maiúsculas e tolerando espaços/quebras entre as palavras."""
     parts = [re.escape(p) for p in value.split() if p]
-    return re.compile(r"(?<!\w)" + r"\s+".join(parts) + r"(?!\w)", re.IGNORECASE)
+    # não mexe em marcadores já colocados ([ALUNO], [DOCENTE_1]...): evita "[[ALUNO]]" quando o nome é uma palavra do marcador
+    return re.compile(r"(?<![\w\[])" + r"\s+".join(parts) + r"(?![\w\]])", re.IGNORECASE)
 
 
 def _replace_name(text: str, name: str, replacement: str) -> str:
@@ -167,3 +170,9 @@ def chunk_text(text: str) -> list[str]:
         return []
     splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
     return [c.strip() for c in splitter.split_text(text) if c.strip()][:MAX_CHUNKS]
+
+
+def scrub_patterns(text: str) -> str:
+    """Última barreira antes de qualquer texto sair para a IA: só as regras que não dependem de saber quem é quem
+    (CPF, CNPJ, RG, SUS, registros, e-mail, telefone, CEP, endereço, campos rotulados, "Dra. Fulana", nascimento)."""
+    return anonymize_text(text) if text else (text or "")

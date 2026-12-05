@@ -1,4 +1,5 @@
 import asyncio
+import time
 import os
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
@@ -15,6 +16,7 @@ SUPABASE_BUCKET = os.getenv("SUPABASE_BUCKET", "agents-buket")
 
 # Signed URL validity in seconds (24 h — long enough for in-page display)
 SIGNED_URL_EXPIRY = 86400
+_signed_cache: dict[str, tuple[str, float]] = {}  # chave -> (url assinada, expira em)
 
 
 class StorageService:
@@ -76,11 +78,24 @@ class StorageService:
             return {k: (self.create_signed_url(k, expires_in) or "") for k in object_keys}
 
     async def create_signed_urls_batch_async(self, object_keys: list[str]) -> dict[str, str]:
-        """Async wrapper — runs the synchronous Supabase call in a thread pool."""
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(_executor, self.create_signed_urls_batch, object_keys)
+        """Async wrapper — runs the synchronous Supabase call in a thread pool.
+
+        URLs assinadas valem 24 h: ficam em cache na memória e são reaproveitadas enquanto faltar mais de 1 h para
+        expirarem. Assinar no Supabase custa ~0,7 s por chamada e era o que deixava lento abrir um card do Kanban."""
+        now = time.time()
+        out = {k: _signed_cache[k][0] for k in object_keys if k in _signed_cache and _signed_cache[k][1] - now > 3600}
+        missing = [k for k in dict.fromkeys(object_keys) if k not in out]
+        if missing:
+            loop = asyncio.get_event_loop()
+            fresh = await loop.run_in_executor(_executor, self.create_signed_urls_batch, missing)
+            for k, url in fresh.items():
+                if url:
+                    _signed_cache[k] = (url, now + SIGNED_URL_EXPIRY)
+                out[k] = url
+        return out
 
     def delete(self, object_key: str) -> bool:
+        _signed_cache.pop(object_key, None)
         try:
             client = self._get_client()
             client.storage.from_(SUPABASE_BUCKET).remove([object_key])
