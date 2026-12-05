@@ -270,7 +270,7 @@ class GenerateSkillRelationsUseCase:
             extra["diary_summary_since"] = (date.today() - timedelta(days=30 * cfg["diary_summary_months"])).isoformat()
         context, name_map = await self.ai.build_context(student_id, cfg["sources"], **extra)
         prompt = (
-            f"ID do aluno (anonimizado): {student_id}\n\n=== CONTEXTO ===\n{context}\n\n"
+            f"Aluno: [ALUNO]\n\n=== CONTEXTO ===\n{context}\n\n"
             f"=== GRAFO (JSON) ===\n{json.dumps(graph, ensure_ascii=False, indent=1)}\n\n"
             f"=== LIMITES ===\nNo máximo {MAX_RELATIONS} relações novas. Use menos quando o caso pedir.\n\nGere o JSON."
         )
@@ -353,7 +353,7 @@ class GenerateRelationAdaptationsUseCase:
             extra["diary_summary_since"] = (date.today() - timedelta(days=30 * cfg["diary_summary_months"])).isoformat()
         context, name_map = await self.ai.build_context(student_id, cfg["sources"], **extra)
         prompt = self.ai.reanonymize(
-            f"ID do aluno (anonimizado): {student_id}\n\n=== CONTEXTO ===\n{context}\n\n"
+            f"Aluno: [ALUNO]\n\n=== CONTEXTO ===\n{context}\n\n"
             f"=== GRAFO (JSON) ===\n{json.dumps(graph, ensure_ascii=False, indent=1)}\n\nGere o JSON.", name_map)
         system = await self.prompts.get("skill_adaptations")
         return Result.ok({"system": system, "prompt": prompt, "name_map": name_map, "doc": doc, "sources": cfg["sources"]})

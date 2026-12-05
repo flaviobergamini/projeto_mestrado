@@ -6,6 +6,7 @@ from dependency_injector.wiring import inject, Provide
 
 from api.dependencies import require_roles
 from core.constants.prompt_defaults import PROMPT_REGISTRY, ALL_SCOPES
+from core.constants.ai_flows import PIPELINE, FLOWS
 from core.kernel.container import Container
 from infrastructure.repositories.prompt_repository import PromptRepository
 
@@ -50,6 +51,13 @@ async def list_scopes(
             "updated_at": active.get("updated_at"),
         })
     return out
+
+
+@router.get("/ai-flows")
+async def ai_flows(current_user: dict = Depends(prompt_managers)):
+    """Fluxograma de anonimização: todas as chamadas à IA, com entradas, anonimização, prompt e saída."""
+    labels = {k: v["label"] for k, v in PROMPT_REGISTRY.items()}
+    return {"pipeline": PIPELINE, "flows": [{**f, "scope_label": labels.get(f["scope"]) if f["scope"] else None} for f in FLOWS]}
 
 
 @router.get("/{scope}/active")

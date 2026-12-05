@@ -334,6 +334,15 @@ class RagService:
 
     # ── embed & save ──────────────────────────────────────────────────────────
 
+    async def _vault(self, student_id: Optional[str]):
+        """Cofre do aluno: o índice do RAG guarda e envia só texto já anonimizado (pseudônimos, sem dados pessoais)."""
+        from infrastructure.services.anonymization_service import load_pii_map
+        if not student_id:
+            from core.services.pii_vault import PiiMap
+            return PiiMap()
+        async with self._db.session() as session:
+            return await load_pii_map(session, student_id)
+
     async def embed_diary_entry(
         self,
         entry: dict,
@@ -345,9 +354,10 @@ class RagService:
             return
 
         structured = build_diary_json(entry)
+        vault = await self._vault(student_id)
 
         # Normalize open_observation with Gemini, persist to DB, then use in embedding
-        raw_obs = entry.get("open_observation") or ""
+        raw_obs = vault.scrub(entry.get("open_observation") or "")  # a observação sai anonimizada
         # Prefer already-persisted normalization to avoid re-processing
         obs_normalized = entry.get("normalized_observation")
         if not obs_normalized and raw_obs.strip():
@@ -373,7 +383,7 @@ class RagService:
         if obs_normalized:
             structured["observacoes_normalizadas"] = obs_normalized
 
-        content = json_to_content(structured)
+        content = vault.scrub(json_to_content(structured))  # o índice só guarda (e só envia) texto anonimizado
 
         try:
             vector, usage = await asyncio.to_thread(self._gemini.generate_embedding_tracked, content)
@@ -412,7 +422,7 @@ class RagService:
             return
 
         structured = build_case_study_json(case)
-        content = json_to_content(structured)
+        content = (await self._vault(student_id)).scrub(json_to_content(structured))
 
         try:
             vector, usage = await asyncio.to_thread(self._gemini.generate_embedding_tracked, content)
@@ -598,6 +608,7 @@ class RagService:
         if date_to_obj:
             diary_date_filter += " AND d.diary_date <= :date_to"
 
+        query = (await self._vault(student_id)).scrub(query)  # a pergunta também pode citar nomes
         try:
             query_vector, emb_usage = await asyncio.to_thread(self._gemini.generate_embedding_tracked, query)
             if self._usage:

@@ -43,7 +43,7 @@ class GenerateSkillScoresUseCase:
         context, name_map = await self.ai.build_context(student_id, SOURCES, diary_summary_since=since)
         listing = "\n".join(f"- {t['code']} ({t['grade']}, {t['area']}): {t['description']}" for t in targets)
         prompt = self.ai.reanonymize(
-            f"ID do aluno (anonimizado): {student_id}\n\n=== CONTEXTO ===\n{context}\n\n"
+            f"Aluno: [ALUNO]\n\n=== CONTEXTO ===\n{context}\n\n"
             f"=== HABILIDADES QUE PODEM SER AVALIADAS ===\n{listing}\n\nGere o JSON.", name_map)
         system = await self.prompts.get("skill_scores")
         return Result.ok({"system": system, "prompt": prompt, "name_map": name_map, "targets": targets, "sources": SOURCES})
