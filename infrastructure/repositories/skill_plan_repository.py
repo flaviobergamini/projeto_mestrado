@@ -132,7 +132,7 @@ class SkillPlanRepository(ISkillPlanRepository):
         cards = (await self.cards_by_skill(student_id, [skill_id])).get(skill_id, [])
         return {
             "code": skill.code, "description": skill.description, "grade": skill.grade, "area": skill.area,
-            "score": row.score if row else 0, "ai_excluded": bool(row.ai_excluded) if row else False,
+            "score": row.score if row else 0, "ai_excluded": bool(row.ai_excluded) if row else True,
             "observation": (row.observation or "") if row else "", "adaptation": (row.adaptation or "") if row else "",
             "justification": (row.justification or "") if row else "", "actions": adaptations_as_text(row.actions) if row else "",
             "cards": cards,

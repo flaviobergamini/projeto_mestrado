@@ -45,6 +45,7 @@ from core.use_case.kanban import kanban_use_cases as kb_uc
 from core.use_case.functional_profile import functional_profile_use_cases as fp_uc
 from infrastructure.services.report_pdf_generator import ReportPdfGenerator
 from core.use_case.bncc import bncc_use_cases as bncc_uc
+from core.use_case.bncc.generate_skill_scores_use_case import GenerateSkillScoresUseCase
 from core.use_case.links.links_use_cases import (
     ListStudentsWithLinksUseCase, ListLinkableTeachersUseCase, SetStudentTeachersUseCase,
     SetTeacherStudentsUseCase, GetRelationsUseCase, ListStudentResponsiblesUseCase,
@@ -211,6 +212,10 @@ class Container(containers.DeclarativeContainer):
         prompts=prompt_repository, settings=app_settings_repository,
     )
     skill_relation_use_cases = providers.Factory(SkillRelationUseCases, repository=skill_relation_repository)
+    generate_skill_scores_use_case = providers.Factory(
+        GenerateSkillScoresUseCase, repository=bncc_repository, students=student_repository, ai=ai_gateway,
+        prompts=prompt_repository, settings=app_settings_repository,
+    )
     generate_skill_relations_use_case = providers.Factory(
         GenerateSkillRelationsUseCase, repository=skill_relation_repository, students=student_repository, ai=ai_gateway,
         prompts=prompt_repository, settings=app_settings_repository,

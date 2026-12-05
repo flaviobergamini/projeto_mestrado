@@ -1,3 +1,4 @@
+from core.services.document_anonymizer import scrub_patterns
 from typing import Optional
 import time
 from core.constants.prompt_defaults import (
@@ -97,6 +98,10 @@ class GeminiService:
         bem mais que um PEI real precisa (~5000 tokens) mas bem abaixo do teto
         absoluto que alimentava o loop de repetição.
         """
+        # Última barreira: nenhum dado pessoal reconhecível (CPF, telefone, e-mail, endereço...) sai, mesmo que um
+        # ponto de chamada tenha esquecido de anonimizar. Os nomes são tratados antes, pelo cofre da requisição.
+        prompt = scrub_patterns(prompt)
+        system_instruction = scrub_patterns(system_instruction) if system_instruction else system_instruction
         client = genai.Client(api_key=self.api_key)
         thinking_config = types.ThinkingConfig(thinking_budget=3000)
 
@@ -149,6 +154,7 @@ class GeminiService:
 
     def generate_embedding_tracked(self, text: str) -> tuple[list[float], UsageData]:
         """Generate embedding and return (vector, UsageData) for usage tracking."""
+        text = scrub_patterns(text)  # o texto vetorizado também vai para o Google
         client = genai.Client(api_key=self.api_key)
 
         t0 = time.monotonic()
@@ -178,7 +184,7 @@ class GeminiService:
 
         # O texto do prompt é editável pelo administrador; {observacao} marca onde a observação entra.
         template = prompt_template or OBSERVATION_NORMALIZE_PROMPT
-        prompt = template.replace("{observacao}", text)
+        prompt = template.replace("{observacao}", scrub_patterns(text))
 
         client = genai.Client(api_key=self.api_key)
         t0 = time.monotonic()

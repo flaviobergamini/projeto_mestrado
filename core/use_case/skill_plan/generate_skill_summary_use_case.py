@@ -37,7 +37,7 @@ class GenerateSkillSummaryUseCase:
             for h in ctx["score_history"]
         ) or "  (sem mudanças registradas)"
         prompt = (
-            f"ID do aluno (anonimizado): {student_id}\n"
+            f"Aluno: [ALUNO]\n"
             f"Escala da nota: {STAR_SCALE}\n\n"
             f"Habilidade {ctx['code']} ({ctx['grade']}, {ctx['area']}): {ctx['description']}\n"
             f"Nota atual: {ctx['score']}\n"

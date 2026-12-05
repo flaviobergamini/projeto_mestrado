@@ -52,6 +52,10 @@ class Repo:
         self.plan = [{"id": gid, "adaptation": adaptation, "justification": justification, "actions": [{"id": "", "action": a} for a in actions]}]
         return gid
 
+    async def replace_adaptations(self, sid, kid, groups):
+        self.plan = [{**g, "id": g["id"] or f"g{i + 10}"} for i, g in enumerate(groups)]
+        return self.plan
+
     async def clear_adaptations(self, sid, kid, user):
         n, self.plan = len(self.plan), []
         return n
@@ -249,4 +253,19 @@ def test_removing_any_relation_erases_all_adaptations_and_bringing_it_back_does_
     empty.plan = [{"id": "g1"}]
     asyncio.run(_uc(empty).clear("s1", "k1", USER))  # nada removido: nada se apaga
     assert empty.plan == [{"id": "g1"}]
+
+
+def test_teacher_edits_adaptations_adds_removes_and_blank_ones_are_dropped():
+    repo = Repo()
+    repo.plan, repo.doc["adaptation_id"] = [{"id": "g1"}, {"id": "g2"}], "g2"
+    uc = _uc(repo)
+    res = asyncio.run(uc.save_adaptations("s1", "k1", [
+        {"id": "g1", "adaptation": " nova ", "justification": "j", "actions": [{"id": "a1", "action": "x"}, {"action": "  "}]},
+        {"adaptation": "", "justification": "", "actions": []},
+        {"adaptation": "outra", "justification": "", "actions": [{"action": "y"}]}], USER))
+    assert res.is_ok and [g["id"] for g in repo.plan] == ["g1", "g11"]
+    assert repo.plan[0]["adaptation"] == "nova" and repo.plan[0]["actions"] == [{"id": "a1", "action": "x"}]
+    assert "adaptation_id" not in repo.doc  # g2 foi apagada
+    assert asyncio.run(uc.save_adaptations("s1", "k1", [{"adaptation": "", "actions": [{"action": "z"}]}], USER)).is_bad_request
+    assert asyncio.run(_uc(Repo(finalistic=False)).save_adaptations("s1", "k1", [], USER)).is_bad_request
 

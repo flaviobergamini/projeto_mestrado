@@ -47,7 +47,7 @@ class GenerateSkillPlanDraftUseCase:
             for t in targets
         )
         prompt = (
-            f"ID do aluno (anonimizado): {student_id}\n\n=== CONTEXTO ===\n{context}\n\n"
+            f"Aluno: [ALUNO]\n\n=== CONTEXTO ===\n{context}\n\n"
             f"=== HABILIDADES A TRABALHAR ===\n{listing}\n\n"
             f"=== LIMITES DESTA GERAÇÃO ===\nNo máximo {limits['max_adaptations']} adaptação(ões) por habilidade e no máximo "
             f"{limits['max_actions']} ação(ões) por adaptação. Use menos quando a necessidade do aluno for menor.\n\nGere o JSON."

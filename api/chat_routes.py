@@ -17,7 +17,7 @@ from infrastructure.repositories.student_repository import StudentRepository
 from infrastructure.services.gemini_service import GeminiService
 from infrastructure.services.bncc_context import BnccContext, BNCC_USAGE_RULE
 from infrastructure.services.rag_service import RagService
-from infrastructure.services.anonymization_service import AnonymizationService, deanonymize
+from infrastructure.services.anonymization_service import AnonymizationService, deanonymize, reanonymize
 from infrastructure.services.pdf_service import generate_chat_pdf
 
 logger = logging.getLogger(__name__)
@@ -29,12 +29,8 @@ MEMORY_MAX_CHARS_PER_MESSAGE = 1200
 
 
 def _reanonymize(text: str, name_map: dict[str, str]) -> str:
-    """Inverso de deanonymize(): mensagens salvas têm nomes reais; antes de
-    voltarem pro Gemini, trocam pelo identificador anonimizado."""
-    for uuid, real_name in name_map.items():
-        if real_name:
-            text = text.replace(real_name, uuid)
-    return text
+    """Inverso de deanonymize(): mensagens salvas têm nomes reais; antes de voltarem pro Gemini, passam pelo cofre."""
+    return reanonymize(text, name_map)
 
 
 def _format_history(messages: list[dict], name_map: dict[str, str]) -> str:
@@ -61,6 +57,8 @@ class SendMessageRequest(BaseModel):
     family_diary_date_to: Optional[str] = None
     therapy_diary_date_from: Optional[str] = None
     therapy_diary_date_to: Optional[str] = None
+    period_from: Optional[str] = None  # YYYY-MM-DD — período geral, vale para todas as fontes com data
+    period_to: Optional[str] = None
 
 
 class RenameSessionRequest(BaseModel):
@@ -122,14 +120,16 @@ async def send_message(
             family_diary_date_to=body.family_diary_date_to,
             therapy_diary_date_from=body.therapy_diary_date_from,
             therapy_diary_date_to=body.therapy_diary_date_to,
+            period_from=body.period_from,
+            period_to=body.period_to,
         ),
         rag.build_rag_context(
             query=body.message,
             student_id=body.student_id,
             limit=5,
             sources=body.sources,
-            date_from=broadest_date_from(body),
-            date_to=broadest_date_to(body),
+            date_from=body.period_from or broadest_date_from(body),
+            date_to=body.period_to or broadest_date_to(body),
         ),
     )
 
@@ -139,14 +139,14 @@ async def send_message(
     # UUID, e a desanonimização (deanonymize()) não acha o que substituir na resposta.
     student_for_rule = await student_repo.get_by_id(body.student_id)
     anonymization_rule = (
-        "DADOS DO ALUNO (ANONIMIZADOS) — regra obrigatória: os identificadores abaixo "
+        "DADOS DO ALUNO (ANONIMIZADOS) — regra obrigatória: os pseudônimos abaixo "
         "substituem o nome real do aluno e da escola (limitação técnica do sistema, não "
         "ausência de informação). Sempre que for se referir ao aluno ou à escola pelo nome "
-        "na resposta, copie o identificador EXATAMENTE como fornecido abaixo, sem alterá-lo, "
+        "na resposta, copie o pseudônimo EXATAMENTE como está abaixo, sem alterá-lo, "
         "sem tentar adivinhar o nome real e sem usar um placeholder genérico como "
         '"[Nome do Aluno]" ou "[Nome da Escola]":\n'
-        f"- ID do aluno: {body.student_id}\n"
-        f"- ID da escola: {(student_for_rule or {}).get('school_id') or '(não informado)'}"
+        "- Aluno: [ALUNO]\n"
+        "- Escola: [ESCOLA]"
     )
 
     # Memória curta: histórico da sessão ANTES desta mensagem (só em sessão existente)
@@ -159,16 +159,17 @@ async def send_message(
                 "pergunta atual retoma) ===\n" + _format_history(previous, deanon_map) + "\n\n"
             )
 
+    # a pergunta digitada e os trechos do RAG também passam pelo cofre (podem citar nomes)
     prompt = f"""{anonymization_rule}
 
 === CONTEXTO DO ALUNO (ANONIMIZADO) ===
 {anon_context}
 
 {history_block}=== REGISTROS SIMILARES (RAG) ===
-{rag_context}
+{reanonymize(rag_context, deanon_map)}
 
 === PERGUNTA ===
-{body.message}"""
+{reanonymize(body.message, deanon_map)}"""
 
     # Ordem do prompt pensada para o cache de contexto: o que se repete entre perguntas (regra, contexto do
     # aluno, histórico que só cresce) vem primeiro; o que muda a cada pergunta (RAG, pergunta) vem por último.

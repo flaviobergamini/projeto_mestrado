@@ -39,6 +39,11 @@ from infrastructure.models.bncc import SkillReport
 from infrastructure.models.functional_profile import FunctionalProfile
 from infrastructure.models.student_document import StudentDocument, StudentDocumentChunk
 from core.services.functional_profile_content import format_functional_profile
+from core.services.pii_vault import PiiMap, guardian_names, age_band, general_diagnosis
+from infrastructure.models.municipality import Municipality
+from infrastructure.models.parent_student_link import ParentStudentLink
+from infrastructure.models.therapist_student_link import TherapistStudentLink
+from infrastructure.models.user_profile import UserProfile
 from infrastructure.utils.case_study_answers import normalize_answers
 
 # Limite de texto dos anexos enviado à IA numa geração (caracteres, já anonimizados)
@@ -193,8 +198,33 @@ def build_deanon_map(
     return name_map
 
 
+async def load_pii_map(session, student_id: str) -> PiiMap:
+    """Cofre da requisição: tudo o que identifica o aluno e as pessoas ligadas a ele, lido do cadastro."""
+    student = await session.get(Student, student_id)
+    if not student:
+        return PiiMap()
+    school = await session.get(School, student.school_id) if student.school_id else None
+    municipality = await session.get(Municipality, school.municipality_id) if school and school.municipality_id else None
+    teachers = (await session.execute(
+        select(Teacher.id, Teacher.name).join(TeacherStudentLink, TeacherStudentLink.teacher_id == Teacher.id)
+        .where(TeacherStudentLink.student_id == student_id, TeacherStudentLink.deleted == False)  # noqa: E712
+        .order_by(TeacherStudentLink.created_at))).all()
+    parents = (await session.execute(
+        select(UserProfile.full_name).join(ParentStudentLink, ParentStudentLink.parent_user_id == UserProfile.id)
+        .where(ParentStudentLink.student_id == student_id, ParentStudentLink.deleted == False))).scalars().all()  # noqa: E712
+    therapists = (await session.execute(
+        select(UserProfile.full_name).join(TherapistStudentLink, TherapistStudentLink.therapist_user_id == UserProfile.id)
+        .where(TherapistStudentLink.student_id == student_id, TherapistStudentLink.deleted == False))).scalars().all()  # noqa: E712
+    return PiiMap(
+        student=(student.id, student.name), school=(school.id, school.name) if school else ("", None),
+        teachers=[(tid, name) for tid, name in teachers], guardians=[*guardian_names(student.guardians), *[p for p in parents if p]],
+        therapists=[t for t in therapists if t], birth_date=student.birth_date,
+        municipality=municipality.name if municipality else None,
+    )
+
+
 def deanonymize(text: str, name_map: dict[str, str]) -> str:
-    """Replace all UUIDs in Gemini output with their real names."""
+    """Troca os pseudônimos da resposta da IA ([ALUNO], [ESCOLA]...) pelos nomes reais."""
     for uuid, real_name in name_map.items():
         text = text.replace(uuid, real_name)
     return text
@@ -205,7 +235,10 @@ def reanonymize(text: str, name_map: dict[str, str]) -> str:
 
     Usado para conteúdo que já foi salvo com nome real (ex.: Resumo Diário — o
     chat que o gera não passa pelo pipeline de anonimização) antes de reenviá-lo
-    como contexto para o Chat/PEI, que precisa ficar anonimizado."""
+    como contexto para o Chat/PEI, que precisa ficar anonimizado.
+    Com o cofre (PiiMap), aplica todas as regras: nomes conhecidos, ids internos e dados pessoais."""
+    if isinstance(name_map, PiiMap):
+        return name_map.scrub(text)
     for uuid, real_name in name_map.items():
         if real_name:
             text = text.replace(real_name, uuid)
@@ -234,6 +267,8 @@ class AnonymizationService:
         kanban_date_from: str | None = None,
         kanban_date_to: str | None = None,
         diary_summary_since: str | None = None,
+        period_from: str | None = None,
+        period_to: str | None = None,
     ) -> tuple[str, dict[str, str]]:
         """Return (anonymized_context_str, deanon_map).
 
@@ -245,6 +280,28 @@ class AnonymizationService:
         Valid values: 'student', 'school', 'teacher', 'diary', 'case_study' (RAG only), 'pdi', 'generated_pei'.
         When sources is None or empty, all sections are included.
         """
+        # período geral (chat): vale para todas as fontes com data, salvo filtro próprio da fonte
+        p_from = date_type.fromisoformat(period_from[:10]) if period_from else None
+        p_to = date_type.fromisoformat(period_to[:10]) if period_to else None
+        diary_date_from = diary_date_from or period_from
+        diary_date_to = diary_date_to or period_to
+        family_diary_date_from = family_diary_date_from or period_from
+        family_diary_date_to = family_diary_date_to or period_to
+        therapy_diary_date_from = therapy_diary_date_from or period_from
+        therapy_diary_date_to = therapy_diary_date_to or period_to
+        kanban_date_from = kanban_date_from or period_from
+        kanban_date_to = kanban_date_to or period_to
+        if period_from and not diary_summary_since:
+            diary_summary_since = period_from[:10]
+
+        def _in_period(col):
+            conds = []
+            if p_from:
+                conds.append(col >= p_from)
+            if p_to:
+                conds.append(col <= p_to)
+            return conds
+
         # Determine which sections to include (None = all)
         include_all = not sources
         include_student = include_all or "student" in sources
@@ -463,11 +520,9 @@ class AnonymizationService:
                     .limit(3)
                 )
                 for pdi_row in pdi_result.scalars().all():
+                    # sem data de nascimento, turma nem diagnóstico livre (identificam a criança): só a categoria
                     pdi_anon_list.append({
-                        "id": pdi_row.id,
-                        "birth_date": pdi_row.birth_date,
-                        "diagnosis": pdi_row.diagnosis,
-                        "class_name": pdi_row.class_name,
+                        "diagnostico": general_diagnosis(pdi_row.diagnosis, student_row.autism_support_level),
                     })
 
             # ── PEIs gerados anteriormente ───────────────────────────────────
@@ -484,7 +539,8 @@ class AnonymizationService:
                 gpei_result = await session.execute(
                     select(GeneratedPei)
                     .where(GeneratedPei.student_id == student_id,
-                           GeneratedPei.deleted == False)
+                           GeneratedPei.deleted == False,
+                           *_in_period(func.date(GeneratedPei.generated_at)))
                     .order_by(GeneratedPei.generated_at.desc())
                     .limit(3)
                 )
@@ -529,6 +585,13 @@ class AnonymizationService:
                         if len(bucket) < 6:
                             bucket.append({"data": e.entry_date.isoformat(), "o_que_foi_feito": (e.text or "")[:600] or None,
                                            "reacao_aluno_1a5": e.reaction})
+                if p_from or p_to:  # com período: só cards com lançamento ou atualização dentro dele
+                    def _card_in_period(card):
+                        if card.id in entries_by_card:
+                            return True
+                        d = card.updated_at.date() if card.updated_at else None
+                        return bool(d) and (not p_from or d >= p_from) and (not p_to or d <= p_to)
+                    cards = [c for c in cards if _card_in_period(c)]
                 for card in cards:
                     code, area, grade, desc = skills.get(card.skill_id, (None, None, None, None))
                     kanban_progress_list.append({
@@ -546,7 +609,8 @@ class AnonymizationService:
             if include_skill_report:
                 report_result = await session.execute(
                     select(SkillReport)
-                    .where(SkillReport.student_id == student_id, SkillReport.deleted == False)
+                    .where(SkillReport.student_id == student_id, SkillReport.deleted == False,
+                           *_in_period(func.date(SkillReport.created_at)))
                     .order_by(SkillReport.created_at.desc())
                     .limit(3)
                 )
@@ -581,7 +645,8 @@ class AnonymizationService:
             if include_functional_profile:
                 fp_result = await session.execute(
                     select(FunctionalProfile)
-                    .where(FunctionalProfile.student_id == student_id, FunctionalProfile.deleted == False)
+                    .where(FunctionalProfile.student_id == student_id, FunctionalProfile.deleted == False,
+                           *_in_period(func.coalesce(FunctionalProfile.period_end, func.date(FunctionalProfile.created_at))))
                     .order_by(func.coalesce(FunctionalProfile.period_end, func.date(FunctionalProfile.created_at)).desc(),
                               FunctionalProfile.created_at.desc())
                     .limit(1)
@@ -608,6 +673,9 @@ class AnonymizationService:
                 if diary_summary_since:  # janela de tempo: fim do período do resumo (ou data de criação) a partir de `since`
                     summary_filters.append(func.coalesce(
                         DiarySummary.period_end, func.to_char(DiarySummary.created_at, "YYYY-MM-DD")) >= diary_summary_since)
+                if period_to:
+                    summary_filters.append(func.coalesce(
+                        DiarySummary.period_start, func.to_char(DiarySummary.created_at, "YYYY-MM-DD")) <= period_to[:10])
                 summary_result = await session.execute(
                     select(DiarySummary)
                     .where(*summary_filters)
@@ -623,8 +691,9 @@ class AnonymizationService:
                         "texto": sm.summary_text or "",
                     })
 
-        # ── De-anonymization map ──────────────────────────────────────────────
-        deanon_map = build_deanon_map(student_dict, school_dict, teacher_dicts)
+        # ── Cofre da requisição (pseudônimos; nada de nome nem id interno sai) ───
+        async with self._db.session() as session:
+            deanon_map = await load_pii_map(session, student_id)
         if diary_summary_list:
             for item in diary_summary_list:
                 item["texto"] = reanonymize(item["texto"], deanon_map)
@@ -632,6 +701,20 @@ class AnonymizationService:
         if functional_profile_item:
             skill_report_texts.append(format_functional_profile(
                 functional_profile_item["meta"], functional_profile_item["content"], lambda t: reanonymize(t, deanon_map)))
+
+        # ── Generalização (anonimização): só o necessário, sem quase-identificadores ──
+        # Sem turma, sem idade exata, sem diagnóstico detalhado (CID, laudo, médico), sem nome nem cidade da escola.
+        if student_anon:
+            student_anon = {
+                "aluno": "[ALUNO]", "faixa_etaria": age_band(student_row.age),
+                "ano_escolar": student_row.grade or "não informado",
+                "diagnostico": general_diagnosis(student_row.diagnosis, student_row.autism_support_level),
+            }
+        if school_anon:
+            school_anon = {"escola": "[ESCOLA]", "tipo": school_anon.get("institution_type") or "não informado"}
+        if teachers_anon:
+            teachers_anon = [{"docente": f"[DOCENTE_{i}]", "especialidade": t.get("specialization") or ""}
+                             for i, t in enumerate(teachers_anon, 1)]
 
         # ── Assemble context string ───────────────────────────────────────────
         sections: list[str] = []
@@ -696,5 +779,12 @@ class AnonymizationService:
             sections.append(f"=== DOCUMENTO ANEXO (texto anonimizado): {title} ===")
             sections.append(body)
 
-        context_str = "\n\n".join(sections)
+        # Tudo o que vai para a IA passa pelo cofre: ids internos e nomes viram pseudônimos, e dados pessoais
+        # soltos em texto livre (observações, diários, resumos, anexos) viram marcadores.
+        context_str = deanon_map.scrub("\n\n".join(sections))
         return context_str, deanon_map
+
+    async def vault(self, student_id: str) -> PiiMap:
+        """Só o cofre do aluno, para quem monta o pedido sem o contexto completo (ex.: resumo de diário, embeddings)."""
+        async with self._db.session() as session:
+            return await load_pii_map(session, student_id)
