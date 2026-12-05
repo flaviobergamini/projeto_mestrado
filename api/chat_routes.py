@@ -57,6 +57,8 @@ class SendMessageRequest(BaseModel):
     family_diary_date_to: Optional[str] = None
     therapy_diary_date_from: Optional[str] = None
     therapy_diary_date_to: Optional[str] = None
+    period_from: Optional[str] = None  # YYYY-MM-DD — período geral, vale para todas as fontes com data
+    period_to: Optional[str] = None
 
 
 class RenameSessionRequest(BaseModel):
@@ -118,14 +120,16 @@ async def send_message(
             family_diary_date_to=body.family_diary_date_to,
             therapy_diary_date_from=body.therapy_diary_date_from,
             therapy_diary_date_to=body.therapy_diary_date_to,
+            period_from=body.period_from,
+            period_to=body.period_to,
         ),
         rag.build_rag_context(
             query=body.message,
             student_id=body.student_id,
             limit=5,
             sources=body.sources,
-            date_from=broadest_date_from(body),
-            date_to=broadest_date_to(body),
+            date_from=body.period_from or broadest_date_from(body),
+            date_to=body.period_to or broadest_date_to(body),
         ),
     )
 

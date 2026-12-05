@@ -267,6 +267,8 @@ class AnonymizationService:
         kanban_date_from: str | None = None,
         kanban_date_to: str | None = None,
         diary_summary_since: str | None = None,
+        period_from: str | None = None,
+        period_to: str | None = None,
     ) -> tuple[str, dict[str, str]]:
         """Return (anonymized_context_str, deanon_map).
 
@@ -278,6 +280,28 @@ class AnonymizationService:
         Valid values: 'student', 'school', 'teacher', 'diary', 'case_study' (RAG only), 'pdi', 'generated_pei'.
         When sources is None or empty, all sections are included.
         """
+        # período geral (chat): vale para todas as fontes com data, salvo filtro próprio da fonte
+        p_from = date_type.fromisoformat(period_from[:10]) if period_from else None
+        p_to = date_type.fromisoformat(period_to[:10]) if period_to else None
+        diary_date_from = diary_date_from or period_from
+        diary_date_to = diary_date_to or period_to
+        family_diary_date_from = family_diary_date_from or period_from
+        family_diary_date_to = family_diary_date_to or period_to
+        therapy_diary_date_from = therapy_diary_date_from or period_from
+        therapy_diary_date_to = therapy_diary_date_to or period_to
+        kanban_date_from = kanban_date_from or period_from
+        kanban_date_to = kanban_date_to or period_to
+        if period_from and not diary_summary_since:
+            diary_summary_since = period_from[:10]
+
+        def _in_period(col):
+            conds = []
+            if p_from:
+                conds.append(col >= p_from)
+            if p_to:
+                conds.append(col <= p_to)
+            return conds
+
         # Determine which sections to include (None = all)
         include_all = not sources
         include_student = include_all or "student" in sources
@@ -515,7 +539,8 @@ class AnonymizationService:
                 gpei_result = await session.execute(
                     select(GeneratedPei)
                     .where(GeneratedPei.student_id == student_id,
-                           GeneratedPei.deleted == False)
+                           GeneratedPei.deleted == False,
+                           *_in_period(func.date(GeneratedPei.generated_at)))
                     .order_by(GeneratedPei.generated_at.desc())
                     .limit(3)
                 )
@@ -560,6 +585,13 @@ class AnonymizationService:
                         if len(bucket) < 6:
                             bucket.append({"data": e.entry_date.isoformat(), "o_que_foi_feito": (e.text or "")[:600] or None,
                                            "reacao_aluno_1a5": e.reaction})
+                if p_from or p_to:  # com período: só cards com lançamento ou atualização dentro dele
+                    def _card_in_period(card):
+                        if card.id in entries_by_card:
+                            return True
+                        d = card.updated_at.date() if card.updated_at else None
+                        return bool(d) and (not p_from or d >= p_from) and (not p_to or d <= p_to)
+                    cards = [c for c in cards if _card_in_period(c)]
                 for card in cards:
                     code, area, grade, desc = skills.get(card.skill_id, (None, None, None, None))
                     kanban_progress_list.append({
@@ -577,7 +609,8 @@ class AnonymizationService:
             if include_skill_report:
                 report_result = await session.execute(
                     select(SkillReport)
-                    .where(SkillReport.student_id == student_id, SkillReport.deleted == False)
+                    .where(SkillReport.student_id == student_id, SkillReport.deleted == False,
+                           *_in_period(func.date(SkillReport.created_at)))
                     .order_by(SkillReport.created_at.desc())
                     .limit(3)
                 )
@@ -612,7 +645,8 @@ class AnonymizationService:
             if include_functional_profile:
                 fp_result = await session.execute(
                     select(FunctionalProfile)
-                    .where(FunctionalProfile.student_id == student_id, FunctionalProfile.deleted == False)
+                    .where(FunctionalProfile.student_id == student_id, FunctionalProfile.deleted == False,
+                           *_in_period(func.coalesce(FunctionalProfile.period_end, func.date(FunctionalProfile.created_at))))
                     .order_by(func.coalesce(FunctionalProfile.period_end, func.date(FunctionalProfile.created_at)).desc(),
                               FunctionalProfile.created_at.desc())
                     .limit(1)
@@ -639,6 +673,9 @@ class AnonymizationService:
                 if diary_summary_since:  # janela de tempo: fim do período do resumo (ou data de criação) a partir de `since`
                     summary_filters.append(func.coalesce(
                         DiarySummary.period_end, func.to_char(DiarySummary.created_at, "YYYY-MM-DD")) >= diary_summary_since)
+                if period_to:
+                    summary_filters.append(func.coalesce(
+                        DiarySummary.period_start, func.to_char(DiarySummary.created_at, "YYYY-MM-DD")) <= period_to[:10])
                 summary_result = await session.execute(
                     select(DiarySummary)
                     .where(*summary_filters)

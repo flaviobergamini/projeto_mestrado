@@ -43,6 +43,8 @@ class GeneratePEIRequest(BaseModel):
     family_diary_date_to: Optional[str] = None
     therapy_diary_date_from: Optional[str] = None
     therapy_diary_date_to: Optional[str] = None
+    period_from: Optional[str] = None  # período geral, vale para todas as fontes com data
+    period_to: Optional[str] = None
 
 
 @router.post("/generate")
@@ -80,14 +82,16 @@ async def generate_pei(
             family_diary_date_to=body.family_diary_date_to,
             therapy_diary_date_from=body.therapy_diary_date_from,
             therapy_diary_date_to=body.therapy_diary_date_to,
+            period_from=body.period_from,
+            period_to=body.period_to,
         ),
         rag.build_rag_context(
             query="perfil completo do aluno: comportamento, socialização, habilidades, dificuldades, histórico escolar, família",
             student_id=body.student_id,
             limit=10,
             sources=body.sources,
-            date_from=broadest_date_from(body),
-            date_to=broadest_date_to(body),
+            date_from=body.period_from or broadest_date_from(body),
+            date_to=body.period_to or broadest_date_to(body),
         ),
     )
 
