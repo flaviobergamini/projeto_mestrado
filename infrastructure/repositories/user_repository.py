@@ -127,6 +127,8 @@ class UserRepository(IUserRepository):
             return _to_dict(user)
 
     async def update(self, user_id: str, full_name: Optional[str] = None, role: Optional[str] = None, is_active: Optional[bool] = None, links: Optional[dict] = None) -> dict | None:
+        from core.use_case.validate_token_use_case import invalidate_user_cache
+        invalidate_user_cache(user_id)
         async with self.database.session() as session:
             result = await session.execute(select(UserProfile).where(UserProfile.id == user_id, UserProfile.deleted == False))
             user = result.scalars().first()
@@ -182,6 +184,8 @@ class UserRepository(IUserRepository):
             return _to_dict(user)
 
     async def delete(self, user_id: str) -> bool:
+        from core.use_case.validate_token_use_case import invalidate_user_cache
+        invalidate_user_cache(user_id)
         async with self.database.session() as session:
             result = await session.execute(select(UserProfile).where(UserProfile.id == user_id))
             user = result.scalar_one_or_none()
