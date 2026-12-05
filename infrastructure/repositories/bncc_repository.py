@@ -268,6 +268,14 @@ class BnccRepository(IBnccRepository):
             if "indirect_only" in fields and fields["indirect_only"] is not None:
                 row.indirect_only = bool(fields["indirect_only"])
             if "finalistic" in fields and fields["finalistic"] is not None:
+                if row.finalistic and not fields["finalistic"]:
+                    graph = await session.get(StudentSkillGraph, (student_id, skill_id))
+                    try:
+                        has_relations = bool(graph and json.loads(graph.document or "{}").get("related"))
+                    except Exception:
+                        has_relations = False
+                    if has_relations:
+                        raise BnccError("Esta finalística tem relações: apague as relações antes de desmarcá-la.")
                 row.finalistic = bool(fields["finalistic"])
             if "is_base" in fields and fields["is_base"] is not None:
                 row.is_base = bool(fields["is_base"])

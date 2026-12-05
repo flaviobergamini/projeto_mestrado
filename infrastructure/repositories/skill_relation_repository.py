@@ -155,6 +155,30 @@ class SkillRelationRepository(ISkillRelationRepository):
             await session.commit()
             return groups[idx]["id"]
 
+    async def replace_adaptations(self, student_id: str, skill_id: str, groups: list[dict]) -> list[dict]:
+        async with self.database.session() as session:
+            row = await session.get(StudentSkillScore, (student_id, skill_id))
+            if not row:
+                raise SkillRelationError("Habilidade do aluno não encontrada.")
+            old = {g["id"]: g for g in with_ids(normalize_adaptations(row.actions))}
+            default = await default_responsible(session, student_id)
+            result = []
+            for g in groups:
+                prev = old.get(g.get("id") or "")
+                new = {"id": prev["id"] if prev else "", "adaptation": g["adaptation"], "justification": g["justification"],
+                       "actions": [{"id": a.get("id") or "", "action": a["action"]} for a in g["actions"]]}
+                if prev:
+                    for k in ("responsible", "responsibles"):
+                        if k in prev:
+                            new[k] = prev[k]
+                elif default:
+                    new["responsibles"] = [default]
+                result.append(new)
+            result = with_ids(await fill_responsibles(session, result)) if result else []
+            row.actions = dump_adaptations(result)
+            await session.commit()
+            return [{k: g.get(k) for k in ("id", "adaptation", "justification", "actions")} for g in result]
+
     async def clear_adaptations(self, student_id: str, skill_id: str, user: dict) -> int:
         async with self.database.session() as session:
             row = await session.get(StudentSkillScore, (student_id, skill_id))

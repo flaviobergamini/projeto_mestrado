@@ -46,6 +46,11 @@ class ISkillRelationRepository(ABC):
         """Grava UMA adaptação no plano da finalística (atualiza a de `group_id`, senão cria) e devolve o id dela."""
 
     @abstractmethod
+    async def replace_adaptations(self, student_id: str, skill_id: str, groups: list[dict]) -> list[dict]:
+        """Substitui as adaptações do plano da finalística pela lista editada (mantém ids e responsáveis das que já
+        existiam; as novas ganham id e o responsável padrão) e devolve a lista gravada."""
+
+    @abstractmethod
     async def clear_adaptations(self, student_id: str, skill_id: str, user: dict) -> int:
         """Apaga TODAS as adaptações do plano da finalística (registrando no histórico) e devolve quantas eram."""
 

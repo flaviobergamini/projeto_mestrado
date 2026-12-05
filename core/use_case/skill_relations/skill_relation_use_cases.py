@@ -177,6 +177,37 @@ class SkillRelationUseCases:
         await self.repository.mutate(student_id, skill_id, change, user)
         return Result.ok({"saved": len(positions)})
 
+    async def save_adaptations(self, student_id: str, skill_id: str, groups: list[dict], user: dict) -> Result:
+        """Edição manual da adaptação da finalística: acrescentar, alterar e apagar adaptações e ações."""
+        info = await self.repository.skill_info(student_id, skill_id)
+        if not info:
+            return Result.not_found("Habilidade não encontrada.")
+        if not info["finalistic"]:
+            return Result.bad_request("Só a finalística tem adaptação.")
+        clean = []
+        for g in groups:
+            adaptation = str(g.get("adaptation") or "").strip()
+            justification = str(g.get("justification") or "").strip()
+            actions = [{"id": a.get("id") or "", "action": str(a.get("action") or "").strip()}
+                       for a in (g.get("actions") or []) if str(a.get("action") or "").strip()]
+            if not (adaptation or justification or actions):
+                continue  # adaptação em branco: descartada
+            if not adaptation:
+                return Result.bad_request("Toda adaptação precisa do texto da adaptação.")
+            clean.append({"id": g.get("id") or "", "adaptation": adaptation, "justification": justification, "actions": actions})
+        try:
+            saved = await self.repository.replace_adaptations(student_id, skill_id, clean)
+        except SkillRelationError as e:
+            return Result.bad_request(str(e))
+        kept = {g["id"] for g in saved}
+
+        def change(doc: dict) -> None:  # a adaptação que a IA atualiza ao regerar pode ter sido apagada
+            if doc.get("adaptation_id") and doc["adaptation_id"] not in kept:
+                doc.pop("adaptation_id", None)
+
+        await self.repository.mutate(student_id, skill_id, change, user)
+        return Result.ok({"adaptations": saved})
+
     async def clear(self, student_id: str, skill_id: str, user: dict) -> Result:
         """Apaga todas as relações do grafo; a habilidade continua finalística, só que vazia."""
         if not await self.repository.skill_info(student_id, skill_id):
