@@ -459,8 +459,28 @@ class RagService:
     # fonte do chat → valor de diary_entries.source
     _DIARY_KIND = {"diary": "school", "family_diary": "family", "therapy_diary": "therapy"}
 
-    async def get_sources_preview(self, student_id: str) -> dict:
-        """Return available source counts for a student."""
+    async def get_sources_preview(
+        self, student_id: str, period_from: Optional[str] = None, period_to: Optional[str] = None,
+    ) -> dict:
+        """Return available source counts for a student.
+
+        Com período (YYYY-MM-DD), as fontes datadas contam só o que cai na janela,
+        usando os mesmos critérios do build_context — assim o número exibido na
+        tela bate com o que realmente vai para a IA.
+        """
+        from datetime import date as _date
+        pf = _date.fromisoformat(period_from[:10]) if period_from else None
+        pt = _date.fromisoformat(period_to[:10]) if period_to else None
+        params_p = {"pf": pf, "pt": pt, "pfs": period_from[:10] if pf else None, "pts": period_to[:10] if pt else None}
+
+        def win(col: str) -> str:
+            c = ""
+            if pf:
+                c += f" AND {col} >= :pf"
+            if pt:
+                c += f" AND {col} <= :pt"
+            return c
+
         async with self._db.session() as session:
             diary_result = await session.execute(
                 text("SELECT COUNT(*) FROM diary_embedding_gemini WHERE student_id = :sid"),
@@ -494,8 +514,9 @@ class RagService:
             pdi_count = int(pdi_result.scalar() or 0)
 
             gpei_result = await session.execute(
-                text("SELECT COUNT(*) FROM generated_peis WHERE student_id = :sid AND deleted = false"),
-                {"sid": student_id},
+                text("SELECT COUNT(*) FROM generated_peis WHERE student_id = :sid AND deleted = false"
+                     + win("generated_at::date")),
+                {"sid": student_id, **params_p},
             )
             gpei_count = int(gpei_result.scalar() or 0)
 
@@ -512,26 +533,33 @@ class RagService:
             therapy_count = int(therapy_result.scalar() or 0)
 
             kanban_result = await session.execute(
-                text("SELECT COUNT(*) FROM pei_kanban_cards WHERE student_id = :sid AND deleted = false"),
-                {"sid": student_id},
+                text("SELECT COUNT(*) FROM pei_kanban_cards c WHERE c.student_id = :sid AND c.deleted = false"
+                     + ("" if not (pf or pt) else
+                        " AND ((TRUE" + win("c.updated_at::date") + ") OR EXISTS (SELECT 1 FROM pei_kanban_entries e"
+                        " WHERE e.card_id = c.id" + win("e.entry_date") + "))")),
+                {"sid": student_id, **params_p},
             )
             kanban_count = int(kanban_result.scalar() or 0)
 
             diary_summary_result = await session.execute(
-                text("SELECT COUNT(*) FROM diary_summaries WHERE student_id = :sid AND deleted = false"),
-                {"sid": student_id},
+                text("SELECT COUNT(*) FROM diary_summaries WHERE student_id = :sid AND deleted = false"
+                     + (" AND COALESCE(period_end, to_char(created_at, 'YYYY-MM-DD')) >= :pfs" if pf else "")
+                     + (" AND COALESCE(period_start, to_char(created_at, 'YYYY-MM-DD')) <= :pts" if pt else "")),
+                {"sid": student_id, **params_p},
             )
             diary_summary_count = int(diary_summary_result.scalar() or 0)
 
             skill_report_result = await session.execute(
-                text("SELECT COUNT(*) FROM skill_reports WHERE student_id = :sid AND deleted = false"),
-                {"sid": student_id},
+                text("SELECT COUNT(*) FROM skill_reports WHERE student_id = :sid AND deleted = false"
+                     + win("created_at::date")),
+                {"sid": student_id, **params_p},
             )
             skill_report_count = int(skill_report_result.scalar() or 0)
 
             functional_profile_result = await session.execute(
-                text("SELECT COUNT(*) FROM functional_profiles WHERE student_id = :sid AND deleted = false"),
-                {"sid": student_id},
+                text("SELECT COUNT(*) FROM functional_profiles WHERE student_id = :sid AND deleted = false"
+                     + win("COALESCE(period_end, created_at::date)")),
+                {"sid": student_id, **params_p},
             )
             functional_profile_count = int(functional_profile_result.scalar() or 0)
 

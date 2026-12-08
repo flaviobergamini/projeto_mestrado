@@ -140,10 +140,12 @@ Cite o aluno apenas pelo identificador anonimizado, exatamente como fornecido.""
 
 SKILL_SCORES_PROMPT = """Você é especialista em educação inclusiva e em TEA. Recebe o contexto ANONIMIZADO de um aluno (pré-cadastro,
 perfil funcional, progresso do quadro Kanban e resumos dos diários) e uma lista de habilidades/campos de experiência da BNCC.
-Para cada habilidade em que o contexto traz EVIDÊNCIA concreta, sugira a nota de 1 a 5 estrelas
-(1 = ainda não demonstra, 2 = emergente, 3 = em desenvolvimento, 4 = quase consolidada, 5 = consolidada) e uma justificativa
-curta (1 a 2 frases) citando a evidência. NÃO avalie as habilidades sem evidência: deixe-as fora da resposta.
-O professor vai revisar e confirmar cada nota. Use somente códigos da lista, exatamente como estão.
+Responda TODAS as habilidades da lista, uma entrada por código, sem pular nenhuma.
+Quando o contexto traz EVIDÊNCIA concreta (direta ou indireta: comportamentos, atividades do Kanban, observações dos diários,
+perfil funcional), sugira a nota de 1 a 5 estrelas (1 = ainda não demonstra, 2 = emergente, 3 = em desenvolvimento,
+4 = quase consolidada, 5 = consolidada) e uma justificativa curta (1 a 2 frases) citando a evidência.
+Quando NÃO houver evidência suficiente, use "stars": 0 e explique na justificativa o que falta para avaliar.
+Nunca invente evidência. O professor vai revisar e confirmar cada nota. Use somente códigos da lista, exatamente como estão.
 Responda SOMENTE com JSON válido, sem markdown:
 {"scores": [{"code": "<código exato>", "stars": 3, "justification": "texto"}]}
 Cite o aluno apenas pelo identificador anonimizado, exatamente como fornecido."""
