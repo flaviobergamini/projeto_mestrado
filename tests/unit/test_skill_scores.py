@@ -24,7 +24,7 @@ class Repo:
 
     async def apply_ai_scores(self, sid, picks, user):
         self.applied = picks
-        return len(picks)
+        return {p["skill_id"] for p in picks}
 
 
 class Ai:
@@ -42,8 +42,12 @@ class Ai:
         return t.replace("ALUNO_1", "Kauã")
 
     async def generate_json(self, op, system, prompt, uid):
-        self.prompt = prompt
-        return self.raw
+        self.calls = getattr(self, "calls", 0) + 1
+        if self.prompt is None:
+            self.prompt = prompt
+        self.last_prompt = prompt
+        raw = self.raw
+        return raw.pop(0) if isinstance(raw, list) else raw
 
 
 class Prompts:
@@ -75,3 +79,15 @@ def test_only_valid_justified_scores_are_applied_up_to_the_student_year():
 def test_requires_student_grade():
     res = asyncio.run(GenerateSkillScoresUseCase(Repo(), Students(None), Ai({}), Prompts(), Settings()).execute("s1", {}))
     assert res.is_bad_request
+
+
+def test_results_cover_every_skill_and_retry_asks_only_the_missing_ones():
+    repo = Repo()
+    ai = Ai([{"scores": [{"code": "EF02LP01", "stars": 2, "justification": "ALUNO_1 reconhece letras"}]},
+             {"scores": [{"code": "EI03EO01", "stars": 0, "justification": "sem registros de interação"}]}])
+    res = asyncio.run(GenerateSkillScoresUseCase(repo, Students("2° ANO DO FUNDAMENTAL I"), ai, Prompts(), Settings()).execute("s1", {"user_id": "u"}))
+    assert res.is_ok and ai.calls == 2
+    assert "EI03EO01" in ai.last_prompt and "EF02LP01" not in ai.last_prompt  # 2ª chamada só com a que faltou
+    by = {r["code"]: r for r in res.value["results"]}
+    assert by["EF02LP01"]["status"] == "filled" and by["EF02LP01"]["justification"] == "Kauã reconhece letras"
+    assert by["EI03EO01"]["status"] == "no_evidence" and res.value["filled"] == 1 and res.value["evaluated"] == 2

@@ -241,11 +241,13 @@ async def send_message(
 @inject
 async def get_sources_preview(
     student_id: str = Query(...),
+    period_from: Optional[str] = Query(None),
+    period_to: Optional[str] = Query(None),
     current_user: dict = Depends(get_current_user),
     rag: RagService = Depends(Provide[Container.rag_service]),
 ):
-    """Return the count of available RAG sources for a given student."""
-    return await rag.get_sources_preview(student_id)
+    """Return the count of available RAG sources for a given student (optionally within a period)."""
+    return await rag.get_sources_preview(student_id, period_from, period_to)
 
 
 @router.get("/sessions")
