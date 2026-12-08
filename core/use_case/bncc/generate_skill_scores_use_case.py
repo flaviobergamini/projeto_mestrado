@@ -46,7 +46,25 @@ class GenerateSkillScoresUseCase:
             f"Aluno: [ALUNO]\n\n=== CONTEXTO ===\n{context}\n\n"
             f"=== HABILIDADES QUE PODEM SER AVALIADAS ===\n{listing}\n\nGere o JSON.", name_map)
         system = await self.prompts.get("skill_scores")
-        return Result.ok({"system": system, "prompt": prompt, "name_map": name_map, "targets": targets, "sources": SOURCES})
+        return Result.ok({"system": system, "prompt": prompt, "name_map": name_map, "targets": targets, "sources": SOURCES,
+                          "context": context})
+
+    def _listing_prompt(self, v: dict, targets: list[dict]) -> str:
+        listing = "\n".join(f"- {t['code']} ({t['grade']}, {t['area']}): {t['description']}" for t in targets)
+        return self.ai.reanonymize(
+            f"Aluno: [ALUNO]\n\n=== CONTEXTO ===\n{v['context']}\n\n"
+            f"=== HABILIDADES QUE PODEM SER AVALIADAS ===\n{listing}\n\nGere o JSON.", v["name_map"])
+
+    async def _ask(self, student_id: str, v: dict, prompt: str, user: dict) -> list[dict]:
+        for attempt in (1, 2):
+            try:
+                raw = await self.ai.generate_json("skill_scores", v["system"], prompt, user.get("user_id"))
+                return [i for i in (raw.get("scores") or []) if isinstance(i, dict)]
+            except ValueError as e:
+                logger.warning("Estrelas por IA: JSON inválido (aluno %s, tentativa %s): %s", student_id, attempt, e)
+                if attempt == 2:
+                    raise
+        return []
 
     async def preview(self, student_id: str) -> Result:
         built = await self.build_request(student_id)
@@ -60,27 +78,48 @@ class GenerateSkillScoresUseCase:
         if not built.is_ok:
             return built
         v = built.value
-        raw = None
-        for attempt in (1, 2):
-            try:
-                raw = await self.ai.generate_json("skill_scores", v["system"], v["prompt"], user.get("user_id"))
-                break
-            except ValueError as e:
-                logger.warning("Estrelas por IA: JSON inválido (aluno %s, tentativa %s): %s", student_id, attempt, e)
-                if attempt == 2:
-                    return Result.err(f"A IA não devolveu JSON válido ({e}). Tente novamente.")
         by_code = {t["code"]: t for t in v["targets"]}
-        picks, seen = [], set()
-        for item in [i for i in (raw.get("scores") or []) if isinstance(i, dict)]:
-            target = by_code.get(str(item.get("code") or "").strip())  # anti-alucinação: só habilidades enviadas
+        answers: dict[str, dict] = {}  # código -> resposta da IA (primeira válida)
+
+        def collect(items: list[dict]) -> None:
+            for item in items:
+                code = str(item.get("code") or "").strip()
+                if code in by_code and code not in answers:  # anti-alucinação: só habilidades enviadas
+                    answers[code] = item
+
+        try:
+            collect(await self._ask(student_id, v, v["prompt"], user))
+            missing = [t for t in v["targets"] if t["code"] not in answers]
+            if missing:  # a IA pulou habilidades: pergunta de novo só por elas
+                logger.info("Estrelas por IA: %s habilidade(s) sem resposta, nova tentativa", len(missing))
+                collect(await self._ask(student_id, v, self._listing_prompt(v, missing), user))
+        except ValueError as e:
+            return Result.err(f"A IA não devolveu JSON válido ({e}). Tente novamente.")
+
+        picks, results = [], []
+        for t in v["targets"]:
+            item = answers.get(t["code"])
+            base = {"skill_id": t["skill_id"], "code": t["code"], "grade": t["grade"], "description": t["description"]}
+            if item is None:
+                results.append({**base, "stars": 0, "status": "not_returned",
+                                "justification": "A IA não respondeu esta habilidade."})
+                continue
             try:
                 stars = int(item.get("stars"))
             except (TypeError, ValueError):
-                continue
-            justification = self.ai.deanonymize(str(item.get("justification") or ""), v["name_map"]).strip()
-            if not target or target["skill_id"] in seen or not 1 <= stars <= 5 or not justification:
-                continue  # sem justificativa, a nota da IA não vale
-            seen.add(target["skill_id"])
-            picks.append({"skill_id": target["skill_id"], "stars": stars, "justification": justification[:2000]})
-        filled = await self.repository.apply_ai_scores(student_id, picks, user) if picks else 0
-        return Result.ok({"filled": filled, "evaluated": len(v["targets"])})
+                stars = -1
+            justification = self.ai.deanonymize(str(item.get("justification") or ""), v["name_map"]).strip()[:2000]
+            if stars == 0:
+                results.append({**base, "stars": 0, "status": "no_evidence", "justification": justification})
+            elif not 1 <= stars <= 5 or not justification:  # sem justificativa, a nota da IA não vale
+                results.append({**base, "stars": 0, "status": "invalid",
+                                "justification": justification or "Resposta da IA sem nota válida ou sem justificativa."})
+            else:
+                picks.append({"skill_id": t["skill_id"], "stars": stars, "justification": justification})
+                results.append({**base, "stars": stars, "status": "filled", "justification": justification})
+        applied = await self.repository.apply_ai_scores(student_id, picks, user) if picks else set()
+        for r in results:  # confirmada/alterada pelo professor enquanto a IA rodava: não foi gravada
+            if r["status"] == "filled" and r["skill_id"] not in applied:
+                r["status"] = "skipped"
+        return Result.ok({"filled": len(applied), "evaluated": len(v["targets"]), "results": results,
+                          "system": v["system"], "prompt": v["prompt"]})

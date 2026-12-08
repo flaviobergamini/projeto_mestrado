@@ -254,6 +254,8 @@ class BnccRepository(IBnccRepository):
                 row.score = int(fields["score"])
                 if row.score != old_score:  # nota mexida pelo professor: volta a precisar de confirmação
                     row.score_source, row.score_confirmed = "teacher", False
+                    if row.score > 0:  # o professor assumiu a nota: sai da fila "Trabalhar com a IA"
+                        row.ai_excluded = True
             if "score_justification" in fields and fields["score_justification"] is not None:
                 row.score_justification = fields["score_justification"].strip() or None
             if fields.get("confirm") is not None:
@@ -263,6 +265,8 @@ class BnccRepository(IBnccRepository):
                     if row.score_source == "ai" and not (row.score_justification or "").strip():
                         raise BnccError("Nota dada pela IA: a justificativa é obrigatória para confirmar.")
                 row.score_confirmed = bool(fields["confirm"])
+                if row.score_confirmed:  # nota confirmada: a IA não mexe mais nela
+                    row.ai_excluded = True
             if "observation" in fields:
                 row.observation = (fields["observation"] or "").strip() or None
             for key in ("summary", "adaptation", "justification"):
@@ -543,9 +547,9 @@ class BnccRepository(IBnccRepository):
                      "score": (sc.score or 0) if sc else 0}
                     for sk, sc in rows if sc and not sc.ai_excluded and not sc.score_confirmed and (sc.score or 0) == 0]
 
-    async def apply_ai_scores(self, student_id: str, picks: list[dict], user: dict) -> int:
+    async def apply_ai_scores(self, student_id: str, picks: list[dict], user: dict) -> set:
         """Grava as estrelas da IA como NÃO confirmadas (aparecem em azul). Pula as que o professor confirmou nesse meio-tempo."""
-        done = 0
+        done: set = set()
         async with self.database.session() as session:
             for p in picks:
                 row = await session.get(StudentSkillScore, (student_id, p["skill_id"]))
@@ -563,6 +567,6 @@ class BnccRepository(IBnccRepository):
                     old_score=old, new_score=p["stars"], note=f"Nota sugerida pela IA (aguarda confirmação): {p['justification']}",
                     user_id=user.get("user_id"), username=user.get("username"),
                 ))
-                done += 1
+                done.add(p["skill_id"])
             await session.commit()
         return done
