@@ -92,7 +92,7 @@ class GenerateFunctionalProfileUseCase:
             try:
                 raw = await self.ai.generate_json(
                     "functional_profile_generation", system_instruction, attempt_prompt, user.get("user_id"),
-                    with_bncc_catalog="bncc_catalog" in chosen,
+                    with_bncc_catalog="bncc_catalog" in chosen, student_id=student_id,
                 )
                 break
             except ValueError as e:

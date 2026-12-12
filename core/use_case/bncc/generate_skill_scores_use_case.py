@@ -10,7 +10,7 @@ from core.use_case.skill_plan.prompts import SKILL_PLAN_SETTINGS_KEY, DEFAULT_SK
 
 logger = logging.getLogger(__name__)
 
-SOURCES = ["student", "functional_profile", "kanban_progress", "diary_summary"]
+SOURCES = ["student", "case_study", "functional_profile", "kanban_progress", "diary_summary"]
 
 
 def student_year(grade: Optional[str]) -> Optional[int]:
@@ -121,5 +121,8 @@ class GenerateSkillScoresUseCase:
         for r in results:  # confirmada/alterada pelo professor enquanto a IA rodava: não foi gravada
             if r["status"] == "filled" and r["skill_id"] not in applied:
                 r["status"] = "skipped"
+        unscored = [r["skill_id"] for r in results if r["status"] in ("no_evidence", "invalid", "not_returned")]
+        if unscored:  # sem estrela da IA: desmarca "Trabalhar com a IA" (o motivo fica na Análise da IA)
+            await self.repository.exclude_from_ai(student_id, unscored)
         return Result.ok({"filled": len(applied), "evaluated": len(v["targets"]), "results": results,
                           "system": v["system"], "prompt": v["prompt"]})

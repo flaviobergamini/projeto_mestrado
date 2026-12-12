@@ -20,10 +20,11 @@ from google.genai import types
 from sqlalchemy import select, func
 
 from core.config import settings
-from infrastructure.models.bncc import BnccSkill
+from infrastructure.models.bncc import BnccSkill, StudentSkillScore
 
 logger = logging.getLogger(__name__)
 
+STUDENT_HEADER = ("=== HABILIDADES BNCC DO ALUNO COM ESTRELA (material de referência; cite somente códigos que existam aqui) ===")
 CATALOG_HEADER = "=== CATÁLOGO DE HABILIDADES BNCC (material de referência; cite somente códigos que existam aqui) ==="
 
 from core.constants.prompt_defaults import BNCC_USAGE_RULE_PROMPT as BNCC_USAGE_RULE  # noqa: E402
@@ -45,8 +46,8 @@ class BnccContext:
     # ── texto do catálogo ────────────────────────────────────────────────────
 
     @staticmethod
-    def _render(rows) -> str:
-        lines = [CATALOG_HEADER]
+    def _render(rows, header: str = CATALOG_HEADER) -> str:
+        lines = [header]
         grade = area = None
         for g, a, code, desc in rows:
             if g != grade:
@@ -74,6 +75,41 @@ class BnccContext:
             )).all()
         self._version, self._text = version, self._render(rows)
         return self._version, self._text
+
+    async def student_catalog(self, student_id: str) -> str:
+        """Só as habilidades que o aluno tem com estrela (nota >= 1): o resto do catálogo não vai para a IA."""
+        async with self._db.session() as session:
+            rows = (await session.execute(
+                select(BnccSkill.grade, BnccSkill.area, BnccSkill.code, BnccSkill.description)
+                .join(StudentSkillScore, StudentSkillScore.skill_id == BnccSkill.id)
+                .where(BnccSkill.deleted == False, StudentSkillScore.student_id == student_id,  # noqa: E712
+                       StudentSkillScore.score >= 1)
+                .order_by(BnccSkill.grade_order, BnccSkill.grade, BnccSkill.position, BnccSkill.code)
+            )).all()
+        if not rows:
+            return STUDENT_HEADER + "\n(nenhuma habilidade deste aluno tem estrela; não cite códigos BNCC)"
+        return self._render(rows, STUDENT_HEADER)
+
+    async def starred_report_block(self, student_id: str) -> str:
+        """Habilidades BNCC do aluno com 1+ estrela, com a nota, para entrar nos relatórios das skills."""
+        async with self._db.session() as session:
+            rows = (await session.execute(
+                select(BnccSkill.grade, BnccSkill.area, BnccSkill.code, BnccSkill.description, StudentSkillScore.score)
+                .join(StudentSkillScore, StudentSkillScore.skill_id == BnccSkill.id)
+                .where(BnccSkill.deleted == False, StudentSkillScore.student_id == student_id,  # noqa: E712
+                       StudentSkillScore.score >= 1)
+                .order_by(BnccSkill.grade_order, BnccSkill.grade, BnccSkill.position, BnccSkill.code)
+            )).all()
+        if not rows:
+            return ""
+        lines = ["=== HABILIDADES BNCC DO ALUNO COM ESTRELA (nota de 1 a 5) ==="]
+        for grade, area, code, desc, score in rows:
+            lines.append(f"- {code} ({grade}; {area}) — {score} estrela(s): {desc}")
+        lines.append(
+            "\nINSTRUÇÃO: ao final do relatório, acrescente a seção \"HABILIDADES BNCC TRABALHADAS\" listando TODAS as "
+            "habilidades acima, em lista com marcadores agrupada por área, no formato \"- **CÓDIGO** — N estrela(s): descrição "
+            "resumida\", sem omitir nenhuma e sem inventar outras.")
+        return "\n".join(lines)
 
     # ── cache explícito ──────────────────────────────────────────────────────
 
@@ -146,12 +182,15 @@ class BnccContext:
 
     # ── uso nas gerações ─────────────────────────────────────────────────────
 
-    async def attach(self, prompt: str) -> dict:
+    async def attach(self, prompt: str, student_id: Optional[str] = None) -> dict:
         """Argumentos para GeminiService.generate_text_tracked com o catálogo anexado.
 
         Com cache explícito: o catálogo fica no cache (prompt intacto) e `cache_fallback_prefix`
         guarda o texto para repetir a chamada sem cache se ele expirar. Sem cache: catálogo inline
         no INÍCIO do prompt (prefixo igual para todos os alunos = melhor para o cache implícito)."""
+        if student_id:  # lista pequena e específica do aluno: vai inline, sem cache compartilhado
+            return {"prompt": (await self.student_catalog(student_id)) + "\n\n" + prompt,
+                    "cached_content": None, "cache_fallback_prefix": None}
         version, text = await self.catalog()
         block = text + "\n\n"
         name = await self._ensure_cache(version, text)
