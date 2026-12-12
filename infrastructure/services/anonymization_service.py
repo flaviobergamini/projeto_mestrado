@@ -15,6 +15,7 @@ What is stripped per entity:
   CaseStudy → studentName, schoolName, mainTeacher, supportTeacher, submitted_by
 """
 
+import re
 import json
 import logging
 from datetime import date as date_type
@@ -228,6 +229,31 @@ def deanonymize(text: str, name_map: dict[str, str]) -> str:
     for uuid, real_name in name_map.items():
         text = text.replace(uuid, real_name)
     return text
+
+
+def neutralize(text: str) -> str:
+    """Textos de análise da IA não levam nome: troca os pseudônimos por termos genéricos em vez dos nomes reais."""
+    # "a aluna [ALUNO]" / "Escola [ESCOLA]": o substantivo já está no texto, basta tirar o pseudônimo
+    text = re.sub(r"\b(alun[oa]|estudante|escola|docente|professora?)\s+\[(?:ALUNO|ESCOLA|DOCENTE)(?:_\d+)?\]", r"\1", text, flags=re.I)
+    contractions = {"de": "do(a)", "do": "do(a)", "da": "do(a)", "ao": "ao(à)", "à": "ao(à)", "pelo": "pelo(a)",
+                    "pela": "pelo(a)", "no": "no(a)", "na": "no(a)", "o": "o", "a": "a"}
+
+    def person(noun: str):
+        def sub(m: re.Match) -> str:
+            prep = (m.group(1) or "").strip()
+            out = f"{contractions.get(prep.lower(), prep)} {noun}" if prep else f"o(a) {noun}"
+            start = m.start() == 0 or re.search(r"[.!?:]\s*$|\n\s*$", m.string[:m.start()])
+            return out[0].upper() + out[1:] if start or (prep and prep[0].isupper()) else out
+        return sub
+
+    prefix = r"(?:\b(de|do|da|ao|à|pelo|pela|no|na|o|a)\s+)?"
+    text = re.sub(prefix + r"\[ALUNO(?:_\d+)?\]", person("estudante"), text, flags=re.I)
+    text = re.sub(prefix + r"\[DOCENTE(?:_\d+)?\]", person("docente"), text, flags=re.I)
+    feminine = {"o": "a", "a": "a", "no": "na", "na": "na", "do": "da", "da": "da", "ao": "à", "à": "à",
+                "pelo": "pela", "pela": "pela"}
+    text = re.sub(r"(?:\b(o|a|no|na|do|da|ao|à|pelo|pela)\s+)?\[ESCOLA(?:_\d+)?\]",
+                  lambda m: f"{feminine[m.group(1).lower()] if m.group(1) else 'a'} escola", text, flags=re.I)
+    return re.sub(r"\[[A-ZÀ-Ú]+(?:_\d+)?\]", "(dado omitido)", text)
 
 
 def reanonymize(text: str, name_map: dict[str, str]) -> str:

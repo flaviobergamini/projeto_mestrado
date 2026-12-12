@@ -569,8 +569,27 @@ class RagService:
             )
             documents_count = int(documents_result.scalar() or 0)
 
-            bncc_catalog_result = await session.execute(text("SELECT COUNT(*) FROM bncc_skills WHERE deleted = false"))
+            bncc_catalog_result = await session.execute(text(
+                "SELECT COUNT(*) FROM student_skill_scores sc JOIN bncc_skills b ON b.id = sc.skill_id "
+                "WHERE sc.student_id = :sid AND sc.score >= 1 AND b.deleted = false"), {"sid": student_id})
             bncc_catalog_count = int(bncc_catalog_result.scalar() or 0)
+
+        # Com período, uma fonte datada sem registros na janela continua "disponível" (a professora pode
+        # alargar o período) — só mostramos quantos existem no total.
+        totals = {"generated_pei": gpei_count, "kanban_progress": kanban_count, "diary_summary": diary_summary_count,
+                  "skill_report": skill_report_count, "functional_profile": functional_profile_count}
+        if pf or pt:
+            tables = {"generated_pei": "generated_peis", "kanban_progress": "pei_kanban_cards",
+                      "diary_summary": "diary_summaries", "skill_report": "skill_reports",
+                      "functional_profile": "functional_profiles"}
+            async with self._db.session() as session:
+                for key in [k for k, v in totals.items() if v == 0]:
+                    totals[key] = int((await session.execute(
+                        text(f"SELECT COUNT(*) FROM {tables[key]} WHERE student_id = :sid AND deleted = false"),
+                        {"sid": student_id})).scalar() or 0)
+
+        def dated(key: str, count: int) -> dict:
+            return {"available": totals[key] > 0, "count": count, "total": totals[key]}
 
         return {
             "student": {"available": student_row is not None, "count": 1 if student_row else 0},
@@ -578,11 +597,11 @@ class RagService:
             "school": {"available": school_id is not None, "count": 1 if school_id else 0},
             "teacher": {"available": teacher_count > 0, "count": teacher_count},
             "pdi": {"available": pdi_count > 0, "count": pdi_count},
-            "generated_pei": {"available": gpei_count > 0, "count": gpei_count},
-            "kanban_progress": {"available": kanban_count > 0, "count": kanban_count},
-            "diary_summary": {"available": diary_summary_count > 0, "count": diary_summary_count},
-            "skill_report": {"available": skill_report_count > 0, "count": skill_report_count},
-            "functional_profile": {"available": functional_profile_count > 0, "count": functional_profile_count},
+            "generated_pei": dated("generated_pei", gpei_count),
+            "kanban_progress": dated("kanban_progress", kanban_count),
+            "diary_summary": dated("diary_summary", diary_summary_count),
+            "skill_report": dated("skill_report", skill_report_count),
+            "functional_profile": dated("functional_profile", functional_profile_count),
             "bncc_catalog": {"available": bncc_catalog_count > 0, "count": bncc_catalog_count},
             "student_documents": {"available": documents_count > 0, "count": documents_count},
         }

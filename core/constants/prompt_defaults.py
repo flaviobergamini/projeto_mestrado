@@ -209,7 +209,7 @@ PROMPT_REGISTRY: dict[str, dict] = {
     "skill_scores": {
         "label": "Estrelas sugeridas pela IA", "json_output": True, "placeholders": [],
         "default": SKILL_SCORES_PROMPT,
-        "description": "Sugere as estrelas (1 a 5) e a justificativa das habilidades com evidência no contexto do aluno "
+        "description": "Sugere as estrelas (1 a 5) e a justificativa das habilidades marcadas, a partir do contexto do aluno (pré-cadastro, estudo de caso, perfil funcional, Kanban e resumos). Sem evidência, a IA responde 0 e explica. "
                        "(sem estrela, até o ano dele e com 'Trabalhar com a IA' marcado). O professor confirma. Mantenha o JSON de saída.",
     },
     "skill_summary": {

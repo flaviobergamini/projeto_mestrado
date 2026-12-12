@@ -51,7 +51,7 @@ FLOWS = [
      "anonymization": ["Contexto e orientações pelo cofre", "Barreira final"],
      "output": "JSON do perfil", "destination": "Perfil funcional (códigos BNCC conferidos no catálogo)"},
     {"key": "skill_scores", "label": "Estrelas sugeridas pela IA", "screen": "PDI > Cadastro (IA: preencher estrelas)",
-     "scope": "skill_scores", "inputs": ["Pré-cadastro, perfil funcional, Kanban e resumos de diário",
+     "scope": "skill_scores", "inputs": ["Pré-cadastro, estudo de caso, perfil funcional, Kanban e resumos de diário",
                                          "Habilidades sem estrela, até o ano do aluno, com 'Trabalhar com a IA'"],
      "anonymization": ["Contexto pelo cofre", "Barreira final"],
      "output": "JSON (código, estrelas, justificativa)", "destination": "Notas em azul, aguardando a confirmação do professor"},

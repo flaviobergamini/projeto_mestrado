@@ -22,6 +22,9 @@ class Repo:
         return [{"skill_id": "k1", "code": "EF02LP01", "grade": "2º ano", "area": "LP", "description": "d", "score": 0},
                 {"skill_id": "k2", "code": "EI03EO01", "grade": "Infantil", "area": "EO", "description": "d", "score": 2}]
 
+    async def exclude_from_ai(self, sid, skill_ids):
+        self.excluded = skill_ids
+
     async def apply_ai_scores(self, sid, picks, user):
         self.applied = picks
         return {p["skill_id"] for p in picks}
@@ -73,7 +76,7 @@ def test_only_valid_justified_scores_are_applied_up_to_the_student_year():
     res = asyncio.run(GenerateSkillScoresUseCase(repo, Students("2° ANO DO FUNDAMENTAL I"), ai, Prompts(), Settings()).execute("s1", {"user_id": "u"}))
     assert res.is_ok and repo.max_grade == 2
     assert repo.applied == [{"skill_id": "k1", "stars": 3, "justification": "Kauã lê palavras"}]
-    assert "Kauã" not in ai.prompt and set(ai.sources) == {"student", "functional_profile", "kanban_progress", "diary_summary"}
+    assert "Kauã" not in ai.prompt and set(ai.sources) == {"student", "case_study", "functional_profile", "kanban_progress", "diary_summary"}
 
 
 def test_requires_student_grade():
@@ -91,3 +94,4 @@ def test_results_cover_every_skill_and_retry_asks_only_the_missing_ones():
     by = {r["code"]: r for r in res.value["results"]}
     assert by["EF02LP01"]["status"] == "filled" and by["EF02LP01"]["justification"] == "Kauã reconhece letras"
     assert by["EI03EO01"]["status"] == "no_evidence" and res.value["filled"] == 1 and res.value["evaluated"] == 2
+    assert repo.excluded == ["k2"]  # sem estrela da IA: desmarca "Trabalhar com a IA"
