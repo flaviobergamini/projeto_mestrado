@@ -252,8 +252,8 @@ class BnccRepository(IBnccRepository):
                 raise BnccError("Habilidade com 5 estrelas: não pode mais ser alterada (peça à coordenação).")
             if "score" in fields and fields["score"] is not None:
                 row.score = int(fields["score"])
-                if row.score != old_score:  # nota mexida pelo professor: volta a precisar de confirmação
-                    row.score_source, row.score_confirmed = "teacher", False
+                if row.score != old_score:  # nota do professor já vale: só a nota da IA espera confirmação
+                    row.score_source, row.score_confirmed = "teacher", row.score > 0
                     if row.score > 0:  # o professor assumiu a nota: sai da fila "Trabalhar com a IA"
                         row.ai_excluded = True
             if "score_justification" in fields and fields["score_justification"] is not None:
@@ -349,6 +349,7 @@ class BnccRepository(IBnccRepository):
             if before == score or (before >= 5 and user.get("role") not in LOCK_OVERRIDE_ROLES):
                 continue
             target.score = score
+            target.score_source, target.score_confirmed = "teacher", score > 0  # veio do professor: vale direto
             target.updated_by_user_id = user.get("user_id")
             target.updated_by_username = user.get("username")
             session.add(StudentSkillEvent(
@@ -546,6 +547,15 @@ class BnccRepository(IBnccRepository):
             return [{"skill_id": sk.id, "code": sk.code, "grade": sk.grade, "area": sk.area, "description": sk.description,
                      "score": (sc.score or 0) if sc else 0}
                     for sk, sc in rows if sc and not sc.ai_excluded and not sc.score_confirmed and (sc.score or 0) == 0]
+
+    async def exclude_from_ai(self, student_id: str, skill_ids: list[str]) -> None:
+        """A IA não pontuou: desmarca 'Trabalhar com a IA' (só onde continua sem estrela)."""
+        async with self.database.session() as session:
+            for skill_id in skill_ids:
+                row = await session.get(StudentSkillScore, (student_id, skill_id))
+                if row and not row.score_confirmed and (row.score or 0) == 0:
+                    row.ai_excluded = True
+            await session.commit()
 
     async def apply_ai_scores(self, student_id: str, picks: list[dict], user: dict) -> set:
         """Grava as estrelas da IA como NÃO confirmadas (aparecem em azul). Pula as que o professor confirmou nesse meio-tempo."""

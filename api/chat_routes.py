@@ -59,6 +59,7 @@ class SendMessageRequest(BaseModel):
     therapy_diary_date_to: Optional[str] = None
     period_from: Optional[str] = None  # YYYY-MM-DD — período geral, vale para todas as fontes com data
     period_to: Optional[str] = None
+    skill_run: bool = False  # execução de skill: o relatório inclui as habilidades BNCC com estrela do aluno
 
 
 class RenameSessionRequest(BaseModel):
@@ -173,9 +174,13 @@ async def send_message(
 
     # Ordem do prompt pensada para o cache de contexto: o que se repete entre perguntas (regra, contexto do
     # aluno, histórico que só cresce) vem primeiro; o que muda a cada pergunta (RAG, pergunta) vem por último.
+    if body.skill_run:
+        bncc_block = await bncc_ctx.starred_report_block(body.student_id)
+        if bncc_block:
+            prompt = f"{prompt}\n\n{bncc_block}"
     call_kwargs: dict = {"prompt": prompt}
     if "bncc_catalog" in (body.sources or []):
-        call_kwargs = await bncc_ctx.attach(BNCC_USAGE_RULE + "\n\n" + prompt)
+        call_kwargs = await bncc_ctx.attach(BNCC_USAGE_RULE + "\n\n" + prompt, body.student_id)
 
     # Save user message
     await chat_repo.add_message(

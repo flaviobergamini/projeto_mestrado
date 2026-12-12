@@ -134,7 +134,7 @@ Gere o Plano Educacional Individualizado (PEI) completo para este aluno."""
 
     call_kwargs: dict = {"prompt": prompt, "cached_content": None, "cache_fallback_prefix": None}
     if "bncc_catalog" in (body.sources or []):
-        call_kwargs = await bncc_ctx.attach(BNCC_USAGE_RULE + "\n\n" + prompt)
+        call_kwargs = await bncc_ctx.attach(BNCC_USAGE_RULE + "\n\n" + prompt, body.student_id)
         prompt = call_kwargs["prompt"]
 
     try:

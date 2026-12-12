@@ -16,7 +16,7 @@ class IAiGateway(ABC):
     @abstractmethod
     async def generate_json(
         self, operation: str, system_instruction: str, prompt: str, user_id: str | None,
-        with_bncc_catalog: bool = False,
+        with_bncc_catalog: bool = False, student_id: str | None = None,
     ) -> dict:
         """Chama o modelo, registra o uso e devolve o JSON. Lança ValueError se a resposta não for JSON."""
 

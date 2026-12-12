@@ -2,7 +2,7 @@ import asyncio
 from core.interfaces.i_ai_gateway import IAiGateway
 from core.interfaces.i_prompt_provider import IPromptProvider
 from infrastructure.repositories.ai_usage_repository import AiUsageRepository
-from infrastructure.services.anonymization_service import AnonymizationService, deanonymize, reanonymize
+from infrastructure.services.anonymization_service import AnonymizationService, deanonymize, reanonymize, neutralize
 from infrastructure.services.bncc_context import BnccContext
 from infrastructure.services.gemini_service import GeminiService
 from core.services.functional_profile_content import parse_model_json
@@ -29,11 +29,11 @@ class AiGateway(IAiGateway):
 
     async def generate_json(
         self, operation: str, system_instruction: str, prompt: str, user_id: str | None,
-        with_bncc_catalog: bool = False,
+        with_bncc_catalog: bool = False, student_id: str | None = None,
     ) -> dict:
         call: dict = {"prompt": prompt, "cached_content": None, "cache_fallback_prefix": None}
         if with_bncc_catalog:
-            call = await self._bncc_context.attach((await self._prompts.get("bncc_usage_rule")) + "\n\n" + prompt)
+            call = await self._bncc_context.attach((await self._prompts.get("bncc_usage_rule")) + "\n\n" + prompt, student_id)
         text, usage = await asyncio.to_thread(
             self._gemini.generate_text_tracked, prompt=call["prompt"], system_instruction=system_instruction,
             cached_content=call["cached_content"], cache_fallback_prefix=call["cache_fallback_prefix"],
@@ -58,7 +58,7 @@ class AiGateway(IAiGateway):
         return (text or "").strip()
 
     def deanonymize(self, text: str, name_map: dict[str, str]) -> str:
-        return deanonymize(text, name_map)
+        return neutralize(text)  # análises da IA (habilidades, perfil, Kanban) nunca citam nomes
 
     def reanonymize(self, text: str, name_map: dict[str, str]) -> str:
         return reanonymize(text, name_map)
