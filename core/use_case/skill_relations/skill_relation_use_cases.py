@@ -110,8 +110,11 @@ class SkillRelationUseCases:
     def __init__(self, repository: ISkillRelationRepository) -> None:
         self.repository = repository
 
-    async def overview(self, student_id: str) -> Result:
-        return Result.ok(await self.repository.overview(student_id))
+    async def overview(self, student_id: str, filters: Optional[dict] = None) -> Result:
+        return Result.ok(await self.repository.overview(student_id, filters))
+
+    async def areas(self, student_id: str) -> Result:
+        return Result.ok(await self.repository.areas(student_id))
 
     async def list_relations(self, student_id: str, skill_id: str) -> Result:
         view = await build_view(self.repository, student_id, skill_id)

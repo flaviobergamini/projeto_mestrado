@@ -1,6 +1,7 @@
 """Relações entre habilidades (mapa do submenu Relações do PDI). Camada HTTP apenas: a regra fica nos use cases."""
+from datetime import date
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from dependency_injector.wiring import inject, Provide
 
@@ -75,11 +76,30 @@ def _unwrap(result: Result):
 @inject
 async def overview(
     student_id: str,
+    q: Optional[str] = Query(None, max_length=200, description="código ou descrição"),
+    stars: Optional[int] = Query(None, ge=1, le=4),
+    purpose: Optional[str] = Query(None, pattern="^(base|finalistic)$", description="vazio = geral/todos"),
+    area: Optional[str] = Query(None, max_length=200),
+    date_from: Optional[date] = None,
+    date_to: Optional[date] = None,
     current_user: dict = Depends(require_roles(*READERS)),
     use_case: SkillRelationUseCases = Depends(Provide[Container.skill_relation_use_cases]),
 ):
-    """Habilidades do aluno com 1 a 4 estrelas (as que podem entrar no grafo), com a marca de finalística e o nº de relações."""
-    return _unwrap(await use_case.overview(student_id))
+    """Habilidades do aluno com 1 a 4 estrelas (as que podem entrar no grafo), com a marca de finalística e o nº de relações.
+    Filtros opcionais (combinados com E): q, stars, purpose, area, date_from, date_to."""
+    filters = {"q": q, "stars": stars, "purpose": purpose, "area": area, "date_from": date_from, "date_to": date_to}
+    return _unwrap(await use_case.overview(student_id, {k: v for k, v in filters.items() if v not in (None, "")}))
+
+
+@router.get("/students/{student_id}/areas")
+@inject
+async def areas(
+    student_id: str,
+    current_user: dict = Depends(require_roles(*READERS)),
+    use_case: SkillRelationUseCases = Depends(Provide[Container.skill_relation_use_cases]),
+):
+    """Áreas de atuação disponíveis para o filtro (independem dos outros filtros)."""
+    return _unwrap(await use_case.areas(student_id))
 
 
 @router.get("/students/{student_id}/skills/{skill_id}")
