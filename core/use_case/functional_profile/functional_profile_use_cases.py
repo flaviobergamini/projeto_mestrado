@@ -1,6 +1,7 @@
 """Use cases do perfil funcional."""
 import logging
 from typing import Optional
+from core.constants.ai_sources import resolve_sources, settings_key
 from core.constants.functional_profile import DOMAINS, LEVEL_SCALE, DEFAULT_SOURCES, SETTINGS_KEY, INTERVAL_OPTIONS, DEFAULT_SETTINGS
 from core.kernel.result import Result
 from core.interfaces.i_ai_gateway import IAiGateway
@@ -74,6 +75,8 @@ class GenerateFunctionalProfileUseCase:
             )
 
         # O perfil funcional nunca usa a si mesmo como fonte; o pré-cadastro dos docentes não entra.
+        if not sources and self.settings:
+            sources = resolve_sources("functional_profile", (await self.settings.get(settings_key("functional_profile"), {})).get("sources"))
         chosen = [s for s in (sources or DEFAULT_SOURCES) if s not in ("functional_profile", "teacher")] or DEFAULT_SOURCES
         context, name_map = await self.ai.build_context(
             student_id, chosen,

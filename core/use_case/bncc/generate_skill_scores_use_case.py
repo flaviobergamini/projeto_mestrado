@@ -10,6 +10,8 @@ from core.use_case.skill_plan.prompts import SKILL_PLAN_SETTINGS_KEY, DEFAULT_SK
 
 logger = logging.getLogger(__name__)
 
+from core.constants.ai_sources import resolve_sources, settings_key
+
 SOURCES = ["student", "case_study", "functional_profile", "kanban_progress", "diary_summary"]
 
 
@@ -40,13 +42,14 @@ class GenerateSkillScoresUseCase:
             return Result.bad_request("Não há habilidades para a IA avaliar: marque 'Trabalhar com a IA' em habilidades sem estrela, até o ano do aluno.")
         cfg = resolve_round1_settings(await self.settings.get(SKILL_PLAN_SETTINGS_KEY, DEFAULT_SKILL_PLAN_SETTINGS))
         since = (date.today() - timedelta(days=30 * cfg["diary_summary_months"])).isoformat()
-        context, name_map = await self.ai.build_context(student_id, SOURCES, diary_summary_since=since)
+        sources = resolve_sources("skill_scores", (await self.settings.get(settings_key("skill_scores"), {})).get("sources"))
+        context, name_map = await self.ai.build_context(student_id, sources, diary_summary_since=since)
         listing = "\n".join(f"- {t['code']} ({t['grade']}, {t['area']}): {t['description']}" for t in targets)
         prompt = self.ai.reanonymize(
             f"Aluno: [ALUNO]\n\n=== CONTEXTO ===\n{context}\n\n"
             f"=== HABILIDADES QUE PODEM SER AVALIADAS ===\n{listing}\n\nGere o JSON.", name_map)
         system = await self.prompts.get("skill_scores")
-        return Result.ok({"system": system, "prompt": prompt, "name_map": name_map, "targets": targets, "sources": SOURCES,
+        return Result.ok({"system": system, "prompt": prompt, "name_map": name_map, "targets": targets, "sources": sources,
                           "context": context})
 
     def _listing_prompt(self, v: dict, targets: list[dict]) -> str:
