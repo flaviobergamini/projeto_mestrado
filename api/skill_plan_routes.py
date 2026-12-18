@@ -57,8 +57,8 @@ PROMPT_MANAGERS = ("admin", "coordenacao")
 
 
 class LimitsBody(BaseModel):
-    max_adaptations: int
-    max_actions: int
+    max_adaptations: Optional[int] = None  # campos omitidos mantêm o valor salvo (limites e fontes são editados em telas diferentes)
+    max_actions: Optional[int] = None
     sources: Optional[list[str]] = None
     diary_summary_months: Optional[int] = None
 
@@ -82,9 +82,11 @@ async def save_round1_settings(
     repo: AppSettingsRepository = Depends(Provide[Container.app_settings_repository]),
 ):
     lo, hi = LIMIT_RANGE
-    if not (lo <= body.max_adaptations <= hi and lo <= body.max_actions <= hi):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Use valores de {lo} a {hi}.")
     current = resolve_round1_settings(await repo.get(SKILL_PLAN_SETTINGS_KEY, DEFAULT_SKILL_PLAN_SETTINGS))
+    max_adaptations = current["max_adaptations"] if body.max_adaptations is None else body.max_adaptations
+    max_actions = current["max_actions"] if body.max_actions is None else body.max_actions
+    if not (lo <= max_adaptations <= hi and lo <= max_actions <= hi):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Use valores de {lo} a {hi}.")
     sources = current["sources"] if body.sources is None else body.sources
     if body.sources is not None and (not sources or any(s not in ROUND1_SOURCE_OPTIONS for s in sources)):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Escolha ao menos uma fonte válida.")
@@ -92,7 +94,7 @@ async def save_round1_settings(
     if months not in DIARY_SUMMARY_MONTHS:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Período dos resumos: 1, 2 ou 3 meses.")
     return await repo.set(SKILL_PLAN_SETTINGS_KEY, {
-        "max_adaptations": body.max_adaptations, "max_actions": body.max_actions,
+        "max_adaptations": max_adaptations, "max_actions": max_actions,
         "sources": [s for s in ROUND1_SOURCE_OPTIONS if s in sources], "diary_summary_months": months,
     })
 

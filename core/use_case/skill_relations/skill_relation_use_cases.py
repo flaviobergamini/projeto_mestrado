@@ -3,7 +3,7 @@ desenhada a partir dele e a IA recebe uma versão anonimizada dele. Regra aqui; 
 import json
 import logging
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from core.interfaces.i_ai_gateway import IAiGateway
@@ -100,6 +100,17 @@ async def build_ai_graph(repo: ISkillRelationRepository, student_id: str, skill_
     return out
 
 
+def remember_ai_response(doc: dict, kind: str, raw: dict) -> None:
+    """Guarda no documento do grafo a ÚLTIMA resposta bruta da IA ("relations" ou "adaptations"), para a tela de contexto
+    mostrar entrada e saída. É a resposta como a IA a escreveu: só pseudônimos, nunca os nomes reais."""
+    doc.setdefault("ai_last", {})[kind] = {"at": datetime.now(timezone.utc).isoformat(), "data": raw}
+
+
+async def last_ai_response(repository: ISkillRelationRepository, student_id: str, skill_id: str, kind: str) -> Optional[dict]:
+    doc, _ = await repository.get_document(student_id, skill_id)
+    return (doc.get("ai_last") or {}).get(kind)
+
+
 def _find(doc: dict, relation_id: str) -> Optional[dict]:
     return next((r for r in doc["related"] if r.get("id") == relation_id), None)
 
@@ -110,8 +121,11 @@ class SkillRelationUseCases:
     def __init__(self, repository: ISkillRelationRepository) -> None:
         self.repository = repository
 
-    async def overview(self, student_id: str) -> Result:
-        return Result.ok(await self.repository.overview(student_id))
+    async def overview(self, student_id: str, filters: Optional[dict] = None) -> Result:
+        return Result.ok(await self.repository.overview(student_id, filters))
+
+    async def areas(self, student_id: str) -> Result:
+        return Result.ok(await self.repository.areas(student_id))
 
     async def list_relations(self, student_id: str, skill_id: str) -> Result:
         view = await build_view(self.repository, student_id, skill_id)
@@ -284,7 +298,8 @@ class GenerateSkillRelationsUseCase:
         if not built.is_ok:
             return built
         v = built.value
-        return Result.ok({"system": v["system"], "prompt": v["prompt"], "sources": v["sources"]})
+        return Result.ok({"system": v["system"], "prompt": v["prompt"], "sources": v["sources"],
+                          "response": await last_ai_response(self.repository, student_id, skill_id, "relations")})
 
     async def execute(self, student_id: str, skill_id: str, user: dict) -> Result:
         built = await self.build_request(student_id, skill_id)
@@ -311,6 +326,7 @@ class GenerateSkillRelationsUseCase:
         created: list[str] = []
 
         def change(doc: dict) -> None:
+            remember_ai_response(doc, "relations", raw)
             have = {r.get("skill_id") for r in doc["related"]}
             for target, reason, direction in picks:
                 if target["id"] in have:
@@ -363,7 +379,8 @@ class GenerateRelationAdaptationsUseCase:
         if not built.is_ok:
             return built
         v = built.value  # o mapa de nomes nunca sai do servidor
-        return Result.ok({"system": v["system"], "prompt": v["prompt"], "sources": v["sources"]})
+        return Result.ok({"system": v["system"], "prompt": v["prompt"], "sources": v["sources"],
+                          "response": await last_ai_response(self.repository, student_id, skill_id, "adaptations")})
 
     async def execute(self, student_id: str, skill_id: str, user: dict) -> Result:
         built = await self.build_request(student_id, skill_id)
@@ -394,6 +411,7 @@ class GenerateRelationAdaptationsUseCase:
             return Result.bad_request(str(e))
 
         def change(d: dict) -> None:
+            remember_ai_response(d, "adaptations", raw)
             d["adaptation_id"] = group_id  # regerar atualiza esta mesma adaptação (e os cards do Kanban dela)
 
         await self.repository.mutate(student_id, skill_id, change, user)

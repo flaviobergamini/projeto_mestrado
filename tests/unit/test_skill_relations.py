@@ -217,8 +217,18 @@ def test_preview_shows_the_anonymized_request_without_calling_the_ai():
     for cls in (GenerateSkillRelationsUseCase, GenerateRelationAdaptationsUseCase):
         ai = Ai({})
         res = asyncio.run(cls(repo, Students(), ai, Prompts(), Settings()).preview("s1", "k1"))
-        assert res.is_ok and set(res.value) == {"system", "prompt", "sources"}
+        assert res.is_ok and set(res.value) == {"system", "prompt", "sources", "response"}
+        assert res.value["response"] is None  # nada gerado ainda
         assert "Ana" not in res.value["prompt"] and ai.prompt is None and repo.revision == 0
+
+
+def test_preview_shows_the_last_ai_response_after_generating():
+    repo = Repo()
+    repo.doc["related"] = [{"id": "r1", "kind": "skill", "skill_id": "a", "direction": "both", "origin": "ai", "reason": "", "x": None, "y": None}]
+    uc = GenerateRelationAdaptationsUseCase(repo, Students(), Ai({"adaptation": "Usar apoio visual", "justification": "j", "actions": ["a1"]}), Prompts(), Settings())
+    assert asyncio.run(uc.execute("s1", "k1", {"user_id": "u"})).is_ok
+    shown = asyncio.run(uc.preview("s1", "k1")).value["response"]
+    assert shown["data"]["adaptation"] == "Usar apoio visual" and shown["at"]
 
 
 def test_ai_gets_five_stars_and_zero_stars_only_with_observation():

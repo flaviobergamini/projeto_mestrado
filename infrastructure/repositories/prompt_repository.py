@@ -117,10 +117,10 @@ class PromptRepository(IPromptProvider):
         self._db = database
 
     async def get_active(self, scope: str) -> dict:
-        """Return the active prompt, or the most recently updated, or the hardcoded default."""
+        """O prompt em uso: o personalizado explicitamente ativado; sem nenhum ativo, o prompt base (original).
+        Nunca escolhe um personalizado "por conta própria": o que está em uso é sempre o que o administrador marcou."""
         try:
             async with self._db.session() as session:
-                # 1st priority: explicitly activated prompt
                 result = await session.execute(
                     select(AiPrompt)
                     .where(AiPrompt.scope == scope, AiPrompt.is_active == True, AiPrompt.deleted == False)
@@ -130,24 +130,12 @@ class PromptRepository(IPromptProvider):
                 row = result.scalar_one_or_none()
                 if row:
                     return self._to_dict(row)
-
-                # 2nd priority: most recently created/updated prompt
-                result = await session.execute(
-                    select(AiPrompt)
-                    .where(AiPrompt.scope == scope, AiPrompt.deleted == False)
-                    .order_by(AiPrompt.updated_at.desc())
-                    .limit(1)
-                )
-                row = result.scalar_one_or_none()
-                if row:
-                    return self._to_dict(row)
         except OperationalError:
             pass
-        # 3rd priority: hardcoded default
         return _default_prompt(scope)
 
     async def list_all(self, scope: str) -> list[dict]:
-        """Return prompts: active first, then others by recency, base prompt last."""
+        """Prompts do escopo: o que está em uso primeiro (personalizado ou base), depois os personalizados por data e o base."""
         custom: list[dict] = []
         try:
             async with self._db.session() as session:
@@ -161,8 +149,8 @@ class PromptRepository(IPromptProvider):
                 custom = [self._to_dict(r) for r in rows]
         except OperationalError:
             pass
-        # Base prompt always at the end
-        return custom + [_default_prompt(scope)]
+        base = {**_default_prompt(scope), "is_active": not any(p["is_active"] for p in custom)}  # base em uso = nenhum personalizado ativo
+        return [base] + custom if base["is_active"] else custom + [base]
 
     async def create(self, scope: str, name: str, description: str, content: str) -> dict:
         async with self._db.session() as session:

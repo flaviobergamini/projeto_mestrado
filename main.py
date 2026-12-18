@@ -22,6 +22,9 @@ from api.municipality_routes import router as municipality_router
 from api.admin_routes import router as admin_router
 from api import permissions_routes
 from api.permissions_routes import router as permissions_router
+from api import mcp_access_routes, external_clients_routes
+from api.external_clients_routes import router as external_clients_router
+from api.mcp_access_routes import router as mcp_access_router
 from api import ai_usage_routes
 from api.ai_usage_routes import router as ai_usage_router
 from api import links_routes
@@ -59,7 +62,7 @@ container.wire(modules=[
     municipality_routes, admin_routes, ai_usage_routes, links_routes,
     family_routes, diary_summary_routes, metrics_routes, skill_routes,
     pei_kanban_routes, saved_skill_routes, diary_question_routes, bncc_routes,
-    functional_profile_routes, skill_plan_routes, permissions_routes, document_routes, skill_relation_routes,
+    functional_profile_routes, skill_plan_routes, permissions_routes, document_routes, skill_relation_routes, mcp_access_routes, external_clients_routes,
 ])
 
 app = FastAPI(
@@ -96,6 +99,8 @@ app.include_router(pei_gen_router)
 app.include_router(municipality_router)
 app.include_router(admin_router)
 app.include_router(permissions_router)
+app.include_router(mcp_access_router)
+app.include_router(external_clients_router)
 app.include_router(ai_usage_router)
 app.include_router(links_router)
 app.include_router(family_router)

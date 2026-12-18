@@ -1,15 +1,15 @@
 """Compressão de imagens antes de irem pro Supabase Storage.
 
 Fotos de celular têm 3-6 MB (12+ megapixels) e o storage encheu com poucas
-imagens. Aqui cada imagem vira um JPEG de **1024 x 576 px (16:9)**, bem leve
-(normalmente 40-120 KB):
+imagens. Aqui cada imagem vira um JPEG de **1280 x 720 px (16:9)**, ainda leve
+(normalmente 50-150 KB):
   - girada conforme o EXIF (fotos de celular vêm "deitadas" com uma flag de
     orientação — sem isso a imagem ficaria de lado depois de remover o EXIF);
-  - encaixada inteira num quadro 1024x576, sem cortar nada e sem ampliar: se a
+  - encaixada inteira num quadro 1280x720, sem cortar nada e sem ampliar: se a
     foto não for 16:9 (retrato, 4:3...), as laterais/bordas são preenchidas com
     a própria foto desfocada. Fotos quase 16:9 (±3%) apenas são redimensionadas;
-  - convertida para JPEG progressivo com qualidade 78, reduzida em passos até
-    ~150 KB se for preciso (ruído e texturas pesam mais);
+  - convertida para JPEG progressivo com qualidade 76, reduzida em passos até
+    ~180 KB se for preciso (ruído e texturas pesam mais);
   - sem metadados (EXIF): remove GPS/data/modelo do aparelho — são fotos de
     crianças, então não há motivo pra guardar localização.
 """
@@ -18,11 +18,11 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps, UnidentifiedImageError
 
-TARGET_WIDTH = 1024
-TARGET_HEIGHT = 576
-JPEG_QUALITY = 78
+TARGET_WIDTH = 1280
+TARGET_HEIGHT = 720
+JPEG_QUALITY = 76
 # Se a imagem passar disto, tenta qualidades menores (nunca abaixo de MIN_QUALITY).
-SIZE_BUDGET_BYTES = 150 * 1024
+SIZE_BUDGET_BYTES = 180 * 1024
 MIN_QUALITY = 60
 RATIO_TOLERANCE = 0.03
 
@@ -49,7 +49,7 @@ class CompressedImage:
 
 
 def _fit_16_9(img: Image.Image) -> Image.Image:
-    """Devolve exatamente 1024x576 com a foto inteira (sem cortar nem ampliar)."""
+    """Devolve exatamente 1280x720 com a foto inteira (sem cortar nem ampliar)."""
     w, h = img.size
     target_ratio = TARGET_WIDTH / TARGET_HEIGHT
     if abs(w / h - target_ratio) / target_ratio <= RATIO_TOLERANCE:
@@ -65,7 +65,7 @@ def _fit_16_9(img: Image.Image) -> Image.Image:
     bg = img.resize((max(TARGET_WIDTH, round(w * cover)), max(TARGET_HEIGHT, round(h * cover))), Image.LANCZOS)
     left, top = (bg.width - TARGET_WIDTH) // 2, (bg.height - TARGET_HEIGHT) // 2
     bg = bg.crop((left, top, left + TARGET_WIDTH, top + TARGET_HEIGHT))
-    bg = bg.filter(ImageFilter.GaussianBlur(radius=24))
+    bg = bg.filter(ImageFilter.GaussianBlur(radius=30))
     bg = ImageEnhance.Brightness(bg).enhance(0.8)
 
     bg.paste(fg, ((TARGET_WIDTH - fg.width) // 2, (TARGET_HEIGHT - fg.height) // 2))
@@ -76,7 +76,7 @@ def compress_image(
     content: bytes,
     quality: int = JPEG_QUALITY,
 ) -> CompressedImage:
-    """Encaixa a imagem num quadro 1024x576 (16:9) e converte para JPEG. Levanta InvalidImageError
+    """Encaixa a imagem num quadro 1280x720 (16:9) e converte para JPEG. Levanta InvalidImageError
     se o conteúdo não for uma imagem. GIFs animados viram só o 1º quadro."""
     try:
         img = Image.open(io.BytesIO(content))

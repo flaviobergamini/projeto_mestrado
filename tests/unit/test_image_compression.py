@@ -25,20 +25,20 @@ def _open(data):
     return Image.open(io.BytesIO(data))
 
 
-def test_every_image_becomes_exactly_1024x576_jpeg():
+def test_every_image_becomes_exactly_1280x720_jpeg():
     for size in ((4000, 3000), (3000, 4000), (1920, 1080), (640, 480), (800, 800)):
         result = compress_image(_noise_image(size))
         assert result.mime_type == "image/jpeg"
-        assert (result.width, result.height) == (1024, 576), size
+        assert (result.width, result.height) == (1280, 720), size
         out = _open(result.content)
-        assert out.format == "JPEG" and out.size == (1024, 576)
+        assert out.format == "JPEG" and out.size == (1280, 720)
 
 
 def test_large_photo_is_much_lighter_than_the_original():
     original = _noise_image((4000, 3000))
     result = compress_image(original)
     assert result.size < result.original_size * 0.05
-    assert result.size <= 160 * 1024  # limite de ~150 KB mesmo com ruído (pior caso)
+    assert result.size <= 190 * 1024  # limite de ~180 KB mesmo com ruído (pior caso)
 
 
 def test_portrait_photo_is_kept_whole_with_blurred_sides():
@@ -46,9 +46,9 @@ def test_portrait_photo_is_kept_whole_with_blurred_sides():
     buf = io.BytesIO()
     img.save(buf, format="JPEG")
     out = _open(compress_image(buf.getvalue()).content).convert("RGB")
-    cx = out.getpixel((512, 288))
+    cx = out.getpixel((640, 360))
     assert cx[0] > 200 and cx[1] < 60       # centro: a foto vermelha
-    # a foto ocupa 346x576 no centro (1000 -> 576); fora dela há o fundo desfocado, não bordas pretas
+    # a foto ocupa 432x720 no centro (1000 -> 720); fora dela há o fundo desfocado, não bordas pretas
     side = out.getpixel((60, 288))
     assert side[0] > 100                    # ainda avermelhado (desfoque da própria foto), não preto
 
@@ -58,9 +58,9 @@ def test_small_image_is_never_upscaled_inside_the_frame():
     buf = io.BytesIO()
     img.save(buf, format="JPEG")
     out = _open(compress_image(buf.getvalue()).content).convert("RGB")
-    assert out.size == (1024, 576)
+    assert out.size == (1280, 720)
     # a imagem 200x200 fica no centro com o tamanho original (100px de cada lado do centro)
-    assert out.getpixel((512, 288))[1] > 150
+    assert out.getpixel((640, 360))[1] > 150
 
 
 def test_png_with_transparency_becomes_jpeg_on_white():
@@ -70,7 +70,7 @@ def test_png_with_transparency_becomes_jpeg_on_white():
     result = compress_image(buf.getvalue())
     out = _open(result.content)
     assert out.format == "JPEG" and out.mode == "RGB"
-    r, g, b = out.getpixel((512, 288))  # centro do quadro 1024x576, onde fica a imagem de 200x200
+    r, g, b = out.getpixel((640, 360))  # centro do quadro 1280x720, onde fica a imagem de 200x200
     assert r > 240 and g > 240 and b > 240  # fundo branco
 
 
@@ -83,7 +83,7 @@ def test_exif_orientation_is_applied_and_metadata_dropped():
     img.save(buf, format="JPEG", exif=exif)
     result = compress_image(buf.getvalue())
     out = _open(result.content)
-    assert (out.width, out.height) == (1024, 576)
+    assert (out.width, out.height) == (1280, 720)
     # 400x200 com rotação EXIF vira 200x400 (em pé): o centro é a foto, as laterais o fundo desfocado
     assert not out.getexif()  # EXIF removido
 
