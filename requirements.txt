@@ -56,4 +56,4 @@ markdown==3.10
 pypdf==7.0.1
 
 # MCP Server
-mcp[cli]>=1.0.0
+mcp[cli]>=1.0.0,<2  # o servidor usa mcp.server.fastmcp, removido na 2.x

@@ -2,7 +2,7 @@
 import json
 import uuid
 from typing import Callable, Optional
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, or_, select
 
 from core.interfaces.i_skill_relation_repository import ISkillRelationRepository, SkillRelationError  # noqa: F401
 from infrastructure.database_context.database import Database
@@ -35,13 +35,43 @@ class SkillRelationRepository(ISkillRelationRepository):
     def __init__(self, database: Database) -> None:
         self.database = database
 
-    async def overview(self, student_id: str) -> list[dict]:
+    @staticmethod
+    def _listed(student_id: str):
+        """Condições base da lista: notas confirmadas de 1 a 4 estrelas, habilidades não removidas."""
+        return (StudentSkillScore.student_id == student_id, BnccSkill.deleted == False,  # noqa: E712
+                StudentSkillScore.score >= 1, StudentSkillScore.score <= 4,  # 0 e 5 estrelas não aparecem
+                StudentSkillScore.score_confirmed == True)  # noqa: E712  só notas confirmadas pelo professor
+
+    async def areas(self, student_id: str) -> list[str]:
+        async with self.database.session() as session:
+            rows = (await session.execute(
+                select(BnccSkill.area).join(StudentSkillScore, BnccSkill.id == StudentSkillScore.skill_id)
+                .where(*self._listed(student_id), BnccSkill.area.isnot(None), BnccSkill.area != "").distinct()
+            )).scalars().all()
+            return sorted(rows, key=str.casefold)
+
+    async def overview(self, student_id: str, filters: Optional[dict] = None) -> list[dict]:
+        f = filters or {}
+        conds = list(self._listed(student_id))
+        if f.get("q"):
+            like = f"%{f['q'].strip()}%"
+            conds.append(or_(BnccSkill.code.ilike(like), BnccSkill.description.ilike(like)))
+        if f.get("stars") is not None:
+            conds.append(StudentSkillScore.score == f["stars"])
+        if f.get("purpose") == "base":
+            conds.append(StudentSkillScore.is_base == True)  # noqa: E712
+        elif f.get("purpose") == "finalistic":
+            conds.append(StudentSkillScore.finalistic == True)  # noqa: E712
+        if f.get("area"):
+            conds.append(BnccSkill.area == f["area"])
+        if f.get("date_from"):
+            conds.append(func.date(StudentSkillScore.updated_at) >= f["date_from"])
+        if f.get("date_to"):
+            conds.append(func.date(StudentSkillScore.updated_at) <= f["date_to"])
         async with self.database.session() as session:
             rows = (await session.execute(
                 select(StudentSkillScore, BnccSkill).join(BnccSkill, BnccSkill.id == StudentSkillScore.skill_id)
-                .where(StudentSkillScore.student_id == student_id, BnccSkill.deleted == False,  # noqa: E712
-                       StudentSkillScore.score >= 1, StudentSkillScore.score <= 4,  # 0 e 5 estrelas não aparecem
-                       StudentSkillScore.score_confirmed == True)  # noqa: E712  só notas confirmadas pelo professor
+                .where(*conds)
                 .order_by(BnccSkill.grade_order, BnccSkill.code)
             )).all()
             graphs = (await session.execute(select(StudentSkillGraph).where(StudentSkillGraph.student_id == student_id))).scalars().all()

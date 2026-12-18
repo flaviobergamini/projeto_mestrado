@@ -8,6 +8,8 @@ from api.dependencies import require_roles
 from core.constants.prompt_defaults import PROMPT_REGISTRY, ALL_SCOPES
 from core.constants.ai_flows import PIPELINE, FLOWS
 from core.kernel.container import Container
+from core.constants.ai_sources import SCOPE_SOURCES, settings_key, resolve_sources
+from infrastructure.repositories.app_settings_repository import AppSettingsRepository
 from infrastructure.repositories.prompt_repository import PromptRepository
 
 router = APIRouter(prefix="/prompts", tags=["Prompts"])
@@ -20,6 +22,10 @@ class PromptCreate(BaseModel):
     name: str
     description: Optional[str] = ""
     content: str
+
+
+class SourcesBody(BaseModel):
+    sources: list[str]
 
 
 class PromptUpdate(BaseModel):
@@ -58,6 +64,40 @@ async def ai_flows(current_user: dict = Depends(prompt_managers)):
     """Fluxograma de anonimização: todas as chamadas à IA, com entradas, anonimização, prompt e saída."""
     labels = {k: v["label"] for k, v in PROMPT_REGISTRY.items()}
     return {"pipeline": PIPELINE, "flows": [{**f, "scope_label": labels.get(f["scope"]) if f["scope"] else None} for f in FLOWS]}
+
+
+@router.get("/{scope}/sources")
+@inject
+async def get_scope_sources(
+    scope: str,
+    current_user: dict = Depends(prompt_managers),
+    settings: AppSettingsRepository = Depends(Provide[Container.app_settings_repository]),
+):
+    """Fontes que o prompt do escopo pode receber. `editable` = false quando a fonte é escolhida a cada uso."""
+    _check_scope(scope)
+    cfg = SCOPE_SOURCES.get(scope)
+    if not cfg:
+        return {"editable": False, "sources": [], "source_options": []}
+    stored = (await settings.get(settings_key(scope), {})).get("sources")
+    return {"editable": True, "sources": resolve_sources(scope, stored), "source_options": cfg["options"]}
+
+
+@router.put("/{scope}/sources")
+@inject
+async def save_scope_sources(
+    scope: str,
+    body: SourcesBody,
+    current_user: dict = Depends(require_roles("admin")),
+    settings: AppSettingsRepository = Depends(Provide[Container.app_settings_repository]),
+):
+    _check_scope(scope)
+    cfg = SCOPE_SOURCES.get(scope)
+    if not cfg:
+        raise HTTPException(status_code=400, detail="As fontes deste prompt são escolhidas a cada uso, não aqui.")
+    if not body.sources or any(s not in cfg["options"] for s in body.sources):
+        raise HTTPException(status_code=400, detail="Escolha ao menos uma fonte válida.")
+    await settings.set(settings_key(scope), {"sources": [s for s in cfg["options"] if s in body.sources]})
+    return {"editable": True, "sources": resolve_sources(scope, body.sources), "source_options": cfg["options"]}
 
 
 @router.get("/{scope}/active")

@@ -25,6 +25,7 @@ import logging
 
 from mcp.server.fastmcp import FastMCP
 
+from mcp_server.access import GuardedMCP
 from mcp_server.auth import ApiKeyMiddleware, get_api_key
 from mcp_server.tools import (
     students,
@@ -68,17 +69,18 @@ serem enviados à IA (os nomes reais são restaurados na resposta final).
 
 # ── Registro das ferramentas por domínio ──────────────────────────────────────
 
-students.register(mcp)
-diary.register(mcp)
-pdi.register(mcp)
-case_study.register(mcp)
-chat.register(mcp)
-pei.register(mcp)
-schools.register(mcp)
-teachers.register(mcp)
-vinculos.register(mcp)
-users.register(mcp)
-ai_usage.register(mcp)
+# Cada módulo é registrado atrás do controle de nível de acesso (Administração > MCP server): ver mcp_server/access.py.
+students.register(GuardedMCP(mcp, "students"))
+diary.register(GuardedMCP(mcp, "diary"))
+pdi.register(GuardedMCP(mcp, "pdi"))
+case_study.register(GuardedMCP(mcp, "case_study"))
+chat.register(GuardedMCP(mcp, "chat"))
+pei.register(GuardedMCP(mcp, "pei"))
+schools.register(GuardedMCP(mcp, "schools"))
+teachers.register(GuardedMCP(mcp, "teachers"))
+vinculos.register(GuardedMCP(mcp, "links"))
+users.register(GuardedMCP(mcp, "users"))
+ai_usage.register(GuardedMCP(mcp, "ai_usage"))
 
 
 # ── Ponto de entrada ──────────────────────────────────────────────────────────

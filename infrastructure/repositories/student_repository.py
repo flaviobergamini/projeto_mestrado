@@ -8,6 +8,7 @@ from infrastructure.database_context.database import Database
 from infrastructure.models.student import Student
 from infrastructure.models.school import School
 from infrastructure.services.anonymization_service import anon_student
+from infrastructure.services.webhook_dispatcher import emit
 
 
 def _build_anonymized_data(student_id: str, school_id: str | None, age: str | None,
@@ -101,6 +102,7 @@ class StudentRepository(IStudentReader):
             session.add(student)
             await session.commit()
             await session.refresh(student)
+            emit(self.database, "student.created", {"student_id": sid})
             return _to_dict(student)
 
     async def update(self, student_id: str, data: dict) -> Optional[dict]:
@@ -137,6 +139,7 @@ class StudentRepository(IStudentReader):
             )
             await session.commit()
             await session.refresh(student)
+            emit(self.database, "student.updated", {"student_id": student_id})
             # fetch school name
             school_name = None
             if student.school_id:
@@ -154,4 +157,5 @@ class StudentRepository(IStudentReader):
                 return False
             student.deleted = True
             await session.commit()
+            emit(self.database, "student.deleted", {"student_id": student_id})
             return True

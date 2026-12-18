@@ -13,8 +13,13 @@ class ISkillRelationRepository(ABC):
     Só estrutura; estrelas e observações são lidas das notas do aluno na hora de montar a visão."""
 
     @abstractmethod
-    async def overview(self, student_id: str) -> list[dict]:
-        """Habilidades do aluno com 1 a 4 estrelas, com a marca de finalística, o nº de relações visíveis e a data da nota."""
+    async def overview(self, student_id: str, filters: Optional[dict] = None) -> list[dict]:
+        """Habilidades do aluno com 1 a 4 estrelas, com a marca de finalística, o nº de relações visíveis e a data da nota.
+        `filters` (todos opcionais, combinados com E): q, stars, purpose ("base"|"finalistic"), area, date_from, date_to (date)."""
+
+    @abstractmethod
+    async def areas(self, student_id: str) -> list[str]:
+        """Áreas de atuação distintas das habilidades listadas em `overview` (sem filtros), em ordem alfabética."""
 
     @abstractmethod
     async def get_document(self, student_id: str, skill_id: str) -> tuple[dict, int]:
