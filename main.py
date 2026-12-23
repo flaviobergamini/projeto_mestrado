@@ -51,6 +51,7 @@ from api.skill_relation_routes import router as skill_relation_router
 from api import functional_profile_routes
 from api.functional_profile_routes import router as functional_profile_router
 from api.middleware.audit_middleware import AuditMiddleware
+from api.middleware.utc_timestamps import UtcTimestampsMiddleware
 from core.kernel.container import Container
 
 container = Container()
@@ -80,6 +81,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# datas saem da API marcadas como UTC, para o navegador converter ao fuso de quem acessa
+app.add_middleware(UtcTimestampsMiddleware)
 
 # Audit middleware runs after CORS
 app.add_middleware(AuditMiddleware, database=container.database())

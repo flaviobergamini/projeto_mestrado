@@ -1,5 +1,6 @@
 """Relações entre habilidades. O grafo é UM documento JSON por aluno + habilidade finalística (fonte única): a tela é
 desenhada a partir dele e a IA recebe uma versão anonimizada dele. Regra aqui; HTTP nas rotas."""
+import hashlib
 import json
 import logging
 import uuid
@@ -32,9 +33,21 @@ def _in_range(score: int) -> bool:
     return MIN_STARS <= (score or 0) <= MAX_STARS
 
 
+def _stars(brief: dict) -> int:
+    """Estrelas que valem como fato: sugestão da IA ainda não confirmada conta como 0."""
+    return (brief.get("score") or 0) if brief.get("confirmed", True) else 0
+
+
+def _fingerprint(group: dict) -> str:
+    """Impressão do texto de uma adaptação, para saber se alguém o editou depois que a IA o escreveu."""
+    text = [group.get("adaptation") or "", group.get("justification") or "",
+            [a.get("action") or "" for a in group.get("actions") or []]]
+    return hashlib.sha256(json.dumps(text, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
 def _for_ai(brief: dict) -> bool:
     """Vai para a IA: tem estrela (1 a 5) ou, mesmo com 0, tem observação."""
-    return (brief.get("score") or 0) > 0 or bool((brief.get("observation") or "").strip())
+    return _stars(brief) > 0 or bool((brief.get("observation") or "").strip())
 
 
 def _public(brief: dict) -> dict:
@@ -82,7 +95,7 @@ async def build_ai_graph(repo: ISkillRelationRepository, student_id: str, skill_
 
     def node(b: dict) -> dict:
         return {"code": b["code"], "grade": b["grade"], "area": b["area"], "description": b["description"],
-                "stars": b["score"], "stars_justification": b.get("score_justification") or "",
+                "stars": _stars(b), "stars_justification": (b.get("score_justification") or "") if _stars(b) else "",
                 "observation": b.get("observation") or ""}
 
     out = {
@@ -147,7 +160,7 @@ class SkillRelationUseCases:
         related = (await self.repository.skill_briefs(student_id, [related_id])).get(related_id)
         if not related:
             return Result.bad_request("Habilidade relacionada não encontrada.")
-        if not _in_range(related["score"]):
+        if not _in_range(_stars(related)):
             return Result.bad_request("Só habilidades com 1 a 4 estrelas podem ser relacionadas.")
         new = {"id": str(uuid.uuid4()), "kind": "skill", "skill_id": related_id, "direction": data.get("direction") if data.get("direction") in DIRECTIONS else "both",
                "origin": "manual", "reason": (data.get("reason") or "").strip(), "x": data.get("x"), "y": data.get("y")}
@@ -404,15 +417,22 @@ class GenerateRelationAdaptationsUseCase:
         actions = [self.ai.deanonymize(str(a), name_map).strip() for a in (raw.get("actions") or []) if str(a).strip()][:6]
         if not actions:
             return Result.err("A IA não devolveu ações práticas. Tente novamente.")
+        # a IA só reescreve a própria adaptação se ninguém a editou; editada, ela fica e a nova entra ao lado
+        previous = next((g for g in await self.repository.plan_adaptations(student_id, skill_id)
+                         if g.get("id") == doc.get("adaptation_id")), None)
+        kept_edited = bool(previous) and _fingerprint(previous) != doc.get("adaptation_hash")
         try:
             group_id = await self.repository.save_finalistic_adaptation(
-                student_id, skill_id, doc.get("adaptation_id"), adaptation, justification, actions)
+                student_id, skill_id, None if kept_edited else doc.get("adaptation_id"), adaptation, justification, actions)
         except SkillRelationError as e:
             return Result.bad_request(str(e))
+
+        saved = next((g for g in await self.repository.plan_adaptations(student_id, skill_id) if g.get("id") == group_id), {})
 
         def change(d: dict) -> None:
             remember_ai_response(d, "adaptations", raw)
             d["adaptation_id"] = group_id  # regerar atualiza esta mesma adaptação (e os cards do Kanban dela)
+            d["adaptation_hash"] = _fingerprint(saved)
 
         await self.repository.mutate(student_id, skill_id, change, user)
-        return Result.ok({"adapted": 1, "actions": len(actions)})
+        return Result.ok({"adapted": 1, "actions": len(actions), "kept_edited": kept_edited})

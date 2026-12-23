@@ -429,6 +429,10 @@ class BnccRepository(IBnccRepository):
             min_score=filters.get("min_score"), max_score=filters.get("max_score"),
             only_with_observation=bool(filters.get("only_with_observation")),
         )
+        # relatório (PDF e contexto da IA) só leva nota confirmada; a sugestão pendente conta como sem estrela
+        items = [{**it, "score": it["score"] if it["score_confirmed"] else 0} for it in items]
+        low, high = filters.get("min_score"), filters.get("max_score")
+        items = [it for it in items if (low is None or it["score"] >= low) and (high is None or it["score"] <= high)]
         by_score = {str(n): 0 for n in range(6)}
         for it in items:
             by_score[str(it["score"])] += 1

@@ -571,7 +571,7 @@ class RagService:
 
             bncc_catalog_result = await session.execute(text(
                 "SELECT COUNT(*) FROM student_skill_scores sc JOIN bncc_skills b ON b.id = sc.skill_id "
-                "WHERE sc.student_id = :sid AND sc.score >= 1 AND b.deleted = false"), {"sid": student_id})
+                "WHERE sc.student_id = :sid AND sc.score >= 1 AND sc.score_confirmed AND b.deleted = false"), {"sid": student_id})
             bncc_catalog_count = int(bncc_catalog_result.scalar() or 0)
 
         # Com período, uma fonte datada sem registros na janela continua "disponível" (a professora pode

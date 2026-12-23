@@ -48,8 +48,9 @@ class Repo:
         return list(self.plan)
 
     async def save_finalistic_adaptation(self, sid, kid, group_id, adaptation, justification, actions):
-        gid = group_id or "g1"
-        self.plan = [{"id": gid, "adaptation": adaptation, "justification": justification, "actions": [{"id": "", "action": a} for a in actions]}]
+        gid = group_id or f"g{len(self.plan) + 1}"
+        new = {"id": gid, "adaptation": adaptation, "justification": justification, "actions": [{"id": "", "action": a} for a in actions]}
+        self.plan = [g for g in self.plan if g["id"] != gid] + [new]
         return gid
 
     async def replace_adaptations(self, sid, kid, groups):
@@ -179,6 +180,27 @@ def test_adaptation_is_only_for_the_finalistic_and_regenerating_updates_the_same
     ai.raw = {"adaptation": "nova", "justification": "j", "actions": ["x"]}
     assert asyncio.run(uc.execute("s1", "k1", USER)).is_ok
     assert len(repo.plan) == 1 and repo.plan[0]["adaptation"] == "nova"      # atualizou a mesma
+
+
+def test_regenerating_keeps_an_adaptation_the_teacher_edited():
+    repo = Repo()
+    repo.doc["related"] = [{"id": "r1", "kind": "skill", "skill_id": "a", "direction": "both", "origin": "ai", "reason": "", "x": None, "y": None}]
+    ai = Ai({"adaptation": "da IA", "justification": "j", "actions": ["a1"]})
+    uc = GenerateRelationAdaptationsUseCase(repo, Students(), ai, Prompts(), Settings())
+    assert asyncio.run(uc.execute("s1", "k1", USER)).value["kept_edited"] is False
+    repo.plan[0]["actions"][0]["action"] = "ajustada pela professora"
+    ai.raw = {"adaptation": "nova", "justification": "j", "actions": ["x"]}
+    assert asyncio.run(uc.execute("s1", "k1", USER)).value["kept_edited"] is True
+    assert [g["adaptation"] for g in repo.plan] == ["da IA", "nova"]
+    assert repo.plan[0]["actions"][0]["action"] == "ajustada pela professora"
+
+
+def test_unconfirmed_ai_stars_are_not_sent_to_the_ai_as_fact():
+    from core.use_case.skill_relations.skill_relation_use_cases import _for_ai, _stars
+
+    pending = {"score": 3, "confirmed": False, "observation": ""}
+    assert _stars(pending) == 0 and not _for_ai(pending)
+    assert _stars({**pending, "confirmed": True}) == 3
 
 
 def test_adaptation_needs_finalistic_relations_and_a_valid_answer():
