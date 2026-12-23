@@ -83,7 +83,8 @@ class BnccContext:
                 select(BnccSkill.grade, BnccSkill.area, BnccSkill.code, BnccSkill.description)
                 .join(StudentSkillScore, StudentSkillScore.skill_id == BnccSkill.id)
                 .where(BnccSkill.deleted == False, StudentSkillScore.student_id == student_id,  # noqa: E712
-                       StudentSkillScore.score >= 1)
+                       StudentSkillScore.score >= 1,
+                       StudentSkillScore.score_confirmed == True)  # noqa: E712  sugestão da IA não confirmada não é fato
                 .order_by(BnccSkill.grade_order, BnccSkill.grade, BnccSkill.position, BnccSkill.code)
             )).all()
         if not rows:
@@ -97,7 +98,8 @@ class BnccContext:
                 select(BnccSkill.grade, BnccSkill.area, BnccSkill.code, BnccSkill.description, StudentSkillScore.score)
                 .join(StudentSkillScore, StudentSkillScore.skill_id == BnccSkill.id)
                 .where(BnccSkill.deleted == False, StudentSkillScore.student_id == student_id,  # noqa: E712
-                       StudentSkillScore.score >= 1)
+                       StudentSkillScore.score >= 1,
+                       StudentSkillScore.score_confirmed == True)  # noqa: E712  sugestão da IA não confirmada não é fato
                 .order_by(BnccSkill.grade_order, BnccSkill.grade, BnccSkill.position, BnccSkill.code)
             )).all()
         if not rows:

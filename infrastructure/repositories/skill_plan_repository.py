@@ -39,6 +39,7 @@ class SkillPlanRepository(ISkillPlanRepository):
                     StudentSkillScore.student_id == student_id,
                     StudentSkillScore.ai_excluded == False, BnccSkill.deleted == False,  # noqa: E712
                     StudentSkillScore.score >= 1, StudentSkillScore.score <= 4,
+                    StudentSkillScore.score_confirmed == True,  # noqa: E712
                 )
                 .order_by(BnccSkill.grade_order, BnccSkill.code)
             )
@@ -130,9 +131,12 @@ class SkillPlanRepository(ISkillPlanRepository):
                 ).order_by(StudentSkillEvent.created_at)
             )).scalars().all()
         cards = (await self.cards_by_skill(student_id, [skill_id])).get(skill_id, [])
+        confirmed = bool(row and row.score_confirmed)
+        if not confirmed:  # sugestão da IA ainda não confirmada não entra no contexto
+            events = [e for e in events if e.kind != "ai_suggestion"]
         return {
             "code": skill.code, "description": skill.description, "grade": skill.grade, "area": skill.area,
-            "score": row.score if row else 0, "ai_excluded": bool(row.ai_excluded) if row else True,
+            "score": row.score if confirmed else 0, "ai_excluded": bool(row.ai_excluded) if row else True,
             "observation": (row.observation or "") if row else "", "adaptation": (row.adaptation or "") if row else "",
             "justification": (row.justification or "") if row else "", "actions": adaptations_as_text(row.actions) if row else "",
             "cards": cards,

@@ -169,7 +169,7 @@ class SkillRelationRepository(ISkillRelationRepository):
             sc = await session.get(StudentSkillScore, (student_id, skill_id))
             return {**_brief(skill, sc.score if sc else 0, (sc.observation or "") if sc else ""),
                     "finalistic": bool(sc.finalistic) if sc else False, "is_base": bool(sc.is_base) if sc else False,
-                    "score_justification": (sc.score_justification or "") if sc else ""}
+                    "score_justification": (sc.score_justification or "") if sc else "", "confirmed": bool(sc.score_confirmed) if sc else False}
 
     async def skill_briefs(self, student_id: str, skill_ids: list[str]) -> dict[str, dict]:
         if not skill_ids:
@@ -181,7 +181,8 @@ class SkillRelationRepository(ISkillRelationRepository):
                 StudentSkillScore.student_id == student_id, StudentSkillScore.skill_id.in_(skill_ids)))).scalars().all()}
             return {i: {**_brief(s, (scores[i].score or 0) if i in scores else 0, (scores[i].observation or "") if i in scores else ""),
                         "is_base": bool(scores[i].is_base) if i in scores else False,
-                        "score_justification": (scores[i].score_justification or "") if i in scores else ""}
+                        "score_justification": (scores[i].score_justification or "") if i in scores else "",
+                        "confirmed": bool(scores[i].score_confirmed) if i in scores else False}
                     for i, s in skills.items()}
 
     async def plan_adaptations(self, student_id: str, skill_id: str) -> list[dict]:
