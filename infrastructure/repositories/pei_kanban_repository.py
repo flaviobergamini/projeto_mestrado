@@ -260,7 +260,7 @@ class PeiKanbanRepository(IKanbanRepository):
         Só vale depois que a professora marcou pelo menos 1 estrela. Devolve a nova nota, ou None se não mudou."""
         async with self.database.session() as session:
             row = await session.get(StudentSkillScore, (student_id, skill_id))
-            if not row or not (row.score or 0) >= 1:
+            if not row or not row.score_confirmed or not (row.score or 0) >= 1:
                 return None
             statuses = (await session.execute(
                 select(PeiKanbanCard.status).where(
