@@ -19,4 +19,4 @@ class ConfirmEmailUseCase:
             return Result.bad_request(e.message)
         except Exception as e:
             logger.error(f"Erro ao confirmar e-mail: {e}")
-            return Result.error("Erro ao confirmar e-mail")
+            return Result.err("Erro ao confirmar e-mail")

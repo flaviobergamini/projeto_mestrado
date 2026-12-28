@@ -43,4 +43,4 @@ class LoginUserUseCase:
             })
         except Exception as e:
             logger.error(f"Erro ao fazer login: {e}")
-            return Result.error("Erro ao autenticar usuário")
+            return Result.err("Erro ao autenticar usuário")

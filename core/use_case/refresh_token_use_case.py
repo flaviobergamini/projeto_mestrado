@@ -27,4 +27,4 @@ class RefreshTokenUseCase:
             return Result.ok({**tokens, "user_id": user["id"], "username": user["username"], "role": user["role"]})
         except Exception as e:
             logger.error(f"Erro ao renovar token: {e}")
-            return Result.error("Erro ao renovar token")
+            return Result.err("Erro ao renovar token")

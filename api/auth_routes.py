@@ -3,7 +3,7 @@ from fastapi.responses import JSONResponse
 from dependency_injector.wiring import inject, Provide
 from starlette.status import (
     HTTP_200_OK, HTTP_201_CREATED, HTTP_400_BAD_REQUEST,
-    HTTP_401_UNAUTHORIZED, HTTP_404_NOT_FOUND, HTTP_500_INTERNAL_SERVER_ERROR,
+    HTTP_401_UNAUTHORIZED, HTTP_403_FORBIDDEN, HTTP_404_NOT_FOUND, HTTP_500_INTERNAL_SERVER_ERROR,
 )
 
 from core.kernel.container import Container
@@ -49,6 +49,8 @@ async def register(
             school_ids=request.school_ids,
             teacher_id=request.teacher_id,
         )
+        if result.is_unauthorized:
+            return JSONResponse(status_code=HTTP_403_FORBIDDEN, content={"error": result.unauthorized_error})
         if result.is_bad_request:
             return JSONResponse(status_code=HTTP_400_BAD_REQUEST, content={"error": result.bad_request_error})
         if result.is_err:
