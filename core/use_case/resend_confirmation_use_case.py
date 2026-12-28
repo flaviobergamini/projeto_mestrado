@@ -19,4 +19,4 @@ class ResendConfirmationUseCase:
             return Result.bad_request(e.message)
         except Exception as e:
             logger.error(f"Erro ao reenviar código: {e}")
-            return Result.error("Erro ao reenviar código de confirmação")
+            return Result.err("Erro ao reenviar código de confirmação")

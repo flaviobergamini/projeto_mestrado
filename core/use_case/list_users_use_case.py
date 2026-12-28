@@ -15,4 +15,4 @@ class ListUsersUseCase:
             return Result.ok(users)
         except Exception as e:
             logger.error(f"Erro ao listar usuários: {e}")
-            return Result.error("Erro ao listar usuários")
+            return Result.err("Erro ao listar usuários")

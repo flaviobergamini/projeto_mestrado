@@ -26,4 +26,4 @@ class UpdateUserRoleUseCase:
             return Result.ok(updated)
         except Exception as e:
             logger.error(f"Erro ao atualizar role: {e}")
-            return Result.error("Erro ao atualizar role do usuário")
+            return Result.err("Erro ao atualizar role do usuário")
