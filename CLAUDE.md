@@ -47,7 +47,7 @@ python -m pytest tests/unit/test_kanban_worked_days.py                      # um
 python -m pytest tests/unit/test_result.py -k "not_found"                   # por nome
 ```
 
-Só pode falhar o teste listado em "Pendências conhecidas"; uma mudança não pode acrescentar outras falhas.
+Todos os testes devem passar antes de abrir o pull request.
 
 Servidor MCP (também usa o banco do `.env`): `python -m mcp_server.server` (stdio). Para SSE na porta 8001, defina antes `$env:MCP_TRANSPORT = "sse"`.
 
@@ -121,7 +121,7 @@ As dependências apontam para dentro: `api` → `core` ← `infrastructure`.
 
 ## Pendências conhecidas (não corrigir sem pedido)
 
-Um teste já falha, e por isso o check **Tests** aparece vermelho: `test_migrated_routers_do_not_import_infrastructure`. As rotas `skill_plan_routes.py`, `pei_kanban_routes.py` e `links_routes.py` importam `infrastructure`.
+Quatro imports de `infrastructure` em routers já migrados (`links_routes.py`, `pei_kanban_routes.py` e `skill_plan_routes.py`) são aceitos pelo teste de arquitetura, na lista `KNOWN_ROUTER_VIOLATIONS` de `tests/test_architecture.py`. Não acrescente itens a ela; ao corrigir um router, remova o dele.
 
 Código sem uso: `core/permissions/scope.py` (nem importa; o escopo real está em `api/student_access.py`) e `infrastructure/services/llm_service.py`.
 
