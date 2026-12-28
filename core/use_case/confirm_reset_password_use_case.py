@@ -19,4 +19,4 @@ class ConfirmResetPasswordUseCase:
             return Result.bad_request(e.message)
         except Exception as e:
             logger.error(f"Erro ao redefinir senha: {e}")
-            return Result.error("Erro ao redefinir senha")
+            return Result.err("Erro ao redefinir senha")

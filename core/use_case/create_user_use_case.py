@@ -76,4 +76,4 @@ class CreateUserUseCase:
 
         except Exception as e:
             logger.error(f"Erro ao cadastrar usuário: {e}")
-            return Result.error("Erro ao cadastrar usuário")
+            return Result.err("Erro ao cadastrar usuário")

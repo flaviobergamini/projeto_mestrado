@@ -19,4 +19,4 @@ class ForgotPasswordUseCase:
             return Result.bad_request(e.message)
         except Exception as e:
             logger.error(f"Erro ao solicitar redefinição de senha: {e}")
-            return Result.error("Erro ao solicitar redefinição de senha")
+            return Result.err("Erro ao solicitar redefinição de senha")
