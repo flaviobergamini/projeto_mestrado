@@ -2,8 +2,10 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from api import permission_levels
 from core.constants.prompt_defaults import ALL_SCOPES, PROMPT_REGISTRY
 from core.kernel.result import Result
+from infrastructure.models.role_permission import RolePermission
 from main import app
 
 ADMIN = {"user_id": "a", "username": "admin@x", "full_name": "Admin", "role": "admin", "is_active": True}
@@ -48,7 +50,24 @@ class FakePromptRepo:
         return True
 
 
+class FakeDatabase:
+    """Banco em que nenhum perfil foi personalizado: a escrita consulta `role_permissions` (nível por tela) e vale só a regra de papel."""
+    def session(self):
+        return self
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def get(self, model, key):
+        assert model is RolePermission, model
+        return None
+
+
 def _client(role):
+    app.container.database.override(FakeDatabase())
     app.container.validate_token_use_case.override(FakeUseCase(role))
     app.container.prompt_repository.override(FakePromptRepo())
     return TestClient(app)
@@ -56,7 +75,10 @@ def _client(role):
 
 @pytest.fixture(autouse=True)
 def _reset():
+    permission_levels.invalidate()  # o cache de níveis é global e passaria de um teste para outro
     yield
+    permission_levels.invalidate()
+    app.container.database.reset_override()
     app.container.validate_token_use_case.reset_override()
     app.container.prompt_repository.reset_override()
 
