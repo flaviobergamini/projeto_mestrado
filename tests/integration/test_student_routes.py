@@ -20,7 +20,9 @@ class FakeStudentRepository:
         self._students: dict[str, dict] = {}
         self._counter = 0
 
-    async def list_all(self, school_id=None):
+    async def list_all(self, school_id=None, school_ids=None, scope=None):
+        # O escopo é uma condição SQL, que o fake não sabe aplicar; o admin destes testes vê todos (scope=None).
+        assert scope is None, "o fake não filtra por escopo"
         return list(self._students.values())
 
     async def get_by_id(self, student_id):
