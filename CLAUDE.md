@@ -47,7 +47,7 @@ python -m pytest tests/unit/test_kanban_worked_days.py                      # um
 python -m pytest tests/unit/test_result.py -k "not_found"                   # por nome
 ```
 
-Compare com as falhas listadas em "Pendências conhecidas": uma mudança não pode acrescentar outras.
+Só pode falhar o teste listado em "Pendências conhecidas"; uma mudança não pode acrescentar outras falhas.
 
 Servidor MCP (também usa o banco do `.env`): `python -m mcp_server.server` (stdio). Para SSE na porta 8001, defina antes `$env:MCP_TRANSPORT = "sse"`.
 
@@ -121,10 +121,7 @@ As dependências apontam para dentro: `api` → `core` ← `infrastructure`.
 
 ## Pendências conhecidas (não corrigir sem pedido)
 
-São 38 testes que já falham:
-- 36 casos de `tests/integration/test_prompt_routes.py`, sem um PostgreSQL local: a checagem de nível por tela (`levels_for`) consulta o banco e o teste não a substitui.
-- `test_list_students_returns_created_ones`: o `list_all` do repositório falso não aceita o parâmetro `scope`.
-- `test_migrated_routers_do_not_import_infrastructure`: `skill_plan_routes.py`, `pei_kanban_routes.py` e `links_routes.py` importam `infrastructure`.
+Um teste já falha, e por isso o check **Tests** aparece vermelho: `test_migrated_routers_do_not_import_infrastructure`. As rotas `skill_plan_routes.py`, `pei_kanban_routes.py` e `links_routes.py` importam `infrastructure`.
 
 Código sem uso: `core/permissions/scope.py` (nem importa; o escopo real está em `api/student_access.py`) e `infrastructure/services/llm_service.py`.
 
