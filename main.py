@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from api import (
@@ -52,7 +55,9 @@ from api import functional_profile_routes
 from api.functional_profile_routes import router as functional_profile_router
 from api.middleware.audit_middleware import AuditMiddleware
 from api.middleware.utc_timestamps import UtcTimestampsMiddleware
+from core.config import settings
 from core.kernel.container import Container
+from infrastructure.services.scheduler import run_forever
 
 container = Container()
 container.config.database.url.from_env("DATABASE_URL")
@@ -66,7 +71,19 @@ container.wire(modules=[
     functional_profile_routes, skill_plan_routes, permissions_routes, document_routes, skill_relation_routes, mcp_access_routes, external_clients_routes,
 ])
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    task = None
+    if settings.SCHEDULER_ENABLED:
+        task = asyncio.create_task(run_forever(lambda: container.run_auto_summaries_use_case().execute()))
+    yield
+    if task:
+        task.cancel()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Agente IA TEA",
     version="1.0.0",
     description="API para o Mestrado",

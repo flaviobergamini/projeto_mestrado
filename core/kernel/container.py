@@ -41,6 +41,9 @@ from infrastructure.repositories.skill_plan_repository import SkillPlanRepositor
 from infrastructure.repositories.skill_relation_repository import SkillRelationRepository
 from core.use_case.skill_relations.skill_relation_use_cases import SkillRelationUseCases, GenerateSkillRelationsUseCase, GenerateRelationAdaptationsUseCase
 from infrastructure.services.ai_gateway import AiGateway
+from infrastructure.services.diary_summary_writer import DiarySummaryWriter
+from core.config import settings as app_config
+from core.use_case.diary_summary.auto_summary_use_cases import AutoSummarySettingsUseCase, RunAutoSummariesUseCase
 from core.use_case.kanban import kanban_use_cases as kb_uc
 from core.use_case.functional_profile import functional_profile_use_cases as fp_uc
 from infrastructure.services.report_pdf_generator import ReportPdfGenerator
@@ -187,6 +190,18 @@ class Container(containers.DeclarativeContainer):
     ai_gateway = providers.Factory(
         AiGateway, gemini=gemini_service, usage_repo=ai_usage_repository, anonymization=anonymization_service,
         bncc_context=bncc_context, prompts=prompt_repository,
+    )
+
+    diary_summary_writer = providers.Factory(
+        DiarySummaryWriter, gemini=gemini_service, usage_repo=ai_usage_repository, prompts=prompt_repository,
+        anonymization=anonymization_service,
+    )
+    auto_summary_settings_use_case = providers.Factory(
+        AutoSummarySettingsUseCase, settings=app_settings_repository, scheduler_active=app_config.SCHEDULER_ENABLED,
+    )
+    run_auto_summaries_use_case = providers.Factory(
+        RunAutoSummariesUseCase, settings=app_settings_repository, diaries=diary_repository,
+        summaries=diary_summary_repository, writer=diary_summary_writer,
     )
 
     list_functional_domains_use_case = providers.Factory(fp_uc.ListFunctionalDomainsUseCase)

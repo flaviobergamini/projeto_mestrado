@@ -1,4 +1,3 @@
-import asyncio
 from datetime import date as _date
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from api.student_access import guard_student_scope, student_scope_condition
@@ -7,17 +6,15 @@ from pydantic import BaseModel
 from typing import Optional
 
 from core.kernel.container import Container
-from infrastructure.services.anonymization_service import AnonymizationService, deanonymize
 from api.dependencies import get_current_user
+from core.interfaces.i_diary_summary import IDiarySummaryWriter
+from core.use_case.diary_summary.auto_summary_use_cases import AutoSummarySettingsUseCase
 from core.permissions.roles import CAN_GENERATE_DIARY_SUMMARY, CAN_VIEW_DIARY_SUMMARY, ADMIN, PARENT
 from infrastructure.repositories.diary_repository import DiaryRepository
 from infrastructure.repositories.diary_summary_repository import DiarySummaryRepository
 from infrastructure.repositories.student_repository import StudentRepository
 from infrastructure.repositories.chat_repository import ChatRepository
-from infrastructure.repositories.prompt_repository import PromptRepository
-from infrastructure.repositories.ai_usage_repository import AiUsageRepository
 from infrastructure.repositories.parent_student_link_repository import ParentStudentLinkRepository
-from infrastructure.services.gemini_service import GeminiService
 
 router = APIRouter(prefix="/diary-summary", tags=["Resumo Diário"], dependencies=[Depends(guard_student_scope)])
 
@@ -53,6 +50,13 @@ class CreateDiarySummaryRequest(BaseModel):
     period_end: Optional[str] = None
     summary_text: str
     source_entries: list[SourceEntryRef] = []
+
+
+class AutoSummarySettings(BaseModel):
+    enabled: bool
+    source: str  # "school" | "family" | "both"
+    weekday: int  # 0 = domingo ... 6 = sábado
+    time: str  # HH:MM, horário de Brasília
 
 
 def _require_generate(current_user: dict):
@@ -161,27 +165,6 @@ async def list_entries_for_selection(
     return result
 
 
-def _format_entries_block(entries: list[dict]) -> str:
-    lines = ["=== REGISTROS DE DIÁRIO SELECIONADOS ==="]
-    for e in entries:
-        label = "Diário Escolar" if e.get("source") == "school" else "Diário Familiar"
-        lines.append(f"- [{label}] Data: {e.get('diary_date')}")
-        if e.get("open_observation"):
-            lines.append(f"  Observação: {e['open_observation']}")
-        indicadores = []
-        for field, label_pt in [
-            ("teacher_attention", "atenção"),
-            ("activity_interest", "interesse nas atividades"),
-            ("participated_in_play", "participou de brincadeiras"),
-            ("completed_activities", "completou atividades"),
-        ]:
-            if e.get(field):
-                indicadores.append(f"{label_pt}={e[field]}")
-        if indicadores:
-            lines.append(f"  Indicadores: {', '.join(indicadores)}")
-    return "\n".join(lines)
-
-
 @router.post("/chat", response_model=DiarySummaryChatResponse)
 @inject
 async def diary_summary_chat(
@@ -189,10 +172,7 @@ async def diary_summary_chat(
     current_user: dict = Depends(get_current_user),
     diary_repo: DiaryRepository = Depends(Provide[Container.diary_repository]),
     chat_repo: ChatRepository = Depends(Provide[Container.chat_repository]),
-    gemini: GeminiService = Depends(Provide[Container.gemini_service]),
-    usage_repo: AiUsageRepository = Depends(Provide[Container.ai_usage_repository]),
-    prompt_repo: PromptRepository = Depends(Provide[Container.prompt_repository]),
-    anon_svc: AnonymizationService = Depends(Provide[Container.anonymization_service]),
+    writer: IDiarySummaryWriter = Depends(Provide[Container.diary_summary_writer]),
 ):
     """Chat com a IA para elaborar o Resumo Diário, baseado nas entradas selecionadas."""
     _require_generate(current_user)
@@ -227,13 +207,6 @@ async def diary_summary_chat(
         family_entries = await diary_repo.list_by_student(body.student_id, source="family")
         selected_entries.extend([e for e in family_entries if e["id"] in requested_family_ids])
 
-    entries_block = _format_entries_block(selected_entries)
-    instruction = body.instruction_prompt.strip() or (await prompt_repo.get("diary_summary"))
-    # Nada de nome ou dado pessoal vai para a IA: diários, instrução e pergunta passam pelo cofre do aluno
-    vault = await anon_svc.vault(body.student_id)
-    system_prompt = vault.scrub(
-        f"{instruction}\n\nO aluno é citado como [ALUNO]; use exatamente esse pseudônimo.\n\n{entries_block}")
-
     await chat_repo.add_message(
         session_id=session_id,
         role="user",
@@ -243,21 +216,9 @@ async def diary_summary_chat(
     )
 
     try:
-        answer, usage = await asyncio.to_thread(
-            gemini.generate_text_tracked,
-            prompt=vault.scrub(body.message),
-            system_instruction=system_prompt,
-        )
-        answer = deanonymize(answer, vault)
-        await usage_repo.log(
-            model=usage.model,
-            operation="diary_summary_chat",
-            input_tokens=usage.input_tokens,
-            output_tokens=usage.output_tokens,
-            total_tokens=usage.total_tokens,
-            duration_ms=usage.duration_ms,
-            user_id=user_id,
-            username=username,
+        answer = await writer.write(
+            body.student_id, selected_entries, body.message, instruction=body.instruction_prompt,
+            user_id=user_id, username=username,
         )
     except Exception:
         answer = "Desculpe, ocorreu um erro ao processar sua solicitação. Tente novamente."
@@ -337,3 +298,28 @@ async def delete_summary(
     deleted = await summary_repo.delete(summary_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resumo não encontrado")
+
+
+@router.get("/auto-settings")
+@inject
+async def get_auto_settings(
+    current_user: dict = Depends(get_current_user),
+    use_case: AutoSummarySettingsUseCase = Depends(Provide[Container.auto_summary_settings_use_case]),
+):
+    """Configuração da geração automática, próxima execução e resultado da última."""
+    _require_generate(current_user)
+    return (await use_case.get()).value
+
+
+@router.put("/auto-settings")
+@inject
+async def set_auto_settings(
+    body: AutoSummarySettings,
+    current_user: dict = Depends(get_current_user),
+    use_case: AutoSummarySettingsUseCase = Depends(Provide[Container.auto_summary_settings_use_case]),
+):
+    _require_generate(current_user)
+    result = await use_case.set(body.enabled, body.source, body.weekday, body.time)
+    if not result.is_ok:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=result.bad_request_error)
+    return result.value
