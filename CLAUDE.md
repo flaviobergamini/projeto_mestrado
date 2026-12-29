@@ -96,6 +96,12 @@ As dependências apontam para dentro: `api` → `core` ← `infrastructure`.
 - Prompts são editáveis pelo admin: registre-os em `core/constants/prompt_defaults.py` (`PROMPT_REGISTRY`) e leia pelo repositório de prompts. Nos que têm `json_output=True`, preserve o formato JSON.
 - Embeddings têm 768 dimensões (`Vector(768)`). O RAG fica em `infrastructure/services/rag_service.py`.
 
+### Tarefas agendadas
+
+- `main.py` inicia o agendador (`infrastructure/services/scheduler.py`), que a cada minuto chama `RunAutoSummariesUseCase` (Resumo Diário automático). Ele só liga no Azure ou com `ENABLE_SCHEDULER=true`. **Não ligue no computador de desenvolvimento**, que usa o mesmo banco.
+- A configuração do administrador (liga/desliga, fonte, dia e horário de Brasília) fica em `app_settings`. Há vários processos no servidor: `claim_run` reserva a execução no banco para que só um a faça.
+- O resumo automático é salvo com `author_user_id` nulo e sem revisão. Aluno cujos registros da semana já estão em um resumo salvo é pulado.
+
 ### Notas das habilidades (estrelas, 0 a 5)
 
 Regras em `bncc_repository.py` e `pei_kanban_repository.py`. Confira todas antes de mudar uma:
