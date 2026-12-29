@@ -2,6 +2,8 @@
 
 API do SmartPEI: plataforma de apoio à educação inclusiva de alunos com TEA (diários, estudo de caso, habilidades BNCC, Kanban do PEI, perfil funcional e geração de PEI/chat com Gemini). Projeto de mestrado, com dados reais e sensíveis de crianças.
 
+**Conceito central: o SmartPEI é um PEI vivo.** O plano do aluno é o próprio sistema (diários, estudo de caso, perfil funcional, BNCC, relações, Kanban), sempre em atualização. O documento gerado é só um retrato em uma data. Uma função nova deve alimentar esse ciclo.
+
 Stack: Python 3.11, FastAPI, SQLAlchemy 2 async, PostgreSQL + pgvector (Supabase), Gemini. A interface web fica em outro repositório, `projeto_frontend_mestrado`. Uma mudança que afeta os dois vira uma branch e um pull request em cada.
 
 > **Este repositório é público.** Não escreva aqui (código, commits, pull requests ou este arquivo) senhas, chaves, dados de pessoas ou detalhes do ambiente de produção. As informações do ambiente ficam no `CLAUDE.md` do frontend, que é privado.
@@ -93,6 +95,17 @@ As dependências apontam para dentro: `api` → `core` ← `infrastructure`.
 - O contexto vem de `AnonymizationService.build_context`, sempre de um único aluno. A correspondência marcador → nome só existe em memória. Ver `docs/RELATORIO_ANONIMIZACAO.md`.
 - Prompts são editáveis pelo admin: registre-os em `core/constants/prompt_defaults.py` (`PROMPT_REGISTRY`) e leia pelo repositório de prompts. Nos que têm `json_output=True`, preserve o formato JSON.
 - Embeddings têm 768 dimensões (`Vector(768)`). O RAG fica em `infrastructure/services/rag_service.py`.
+
+### Notas das habilidades (estrelas, 0 a 5)
+
+Regras em `bncc_repository.py` e `pei_kanban_repository.py`. Confira todas antes de mudar uma:
+- Nota do professor vale na hora (`score_source = "teacher"`). A da IA entra como não confirmada e só vale depois de confirmada, com justificativa. Use só notas confirmadas em cálculos e relações.
+- `sync_skill_score`: quando um card entra ou sai de `done`, a nota é recalculada pela proporção de ações concluídas, a partir da última nota do professor. Cards `archived` não contam.
+- `_propagate_score`: mudar a nota de uma habilidade finalística copia a nota para as ligadas a ela.
+- Com 5 estrelas, só `admin` e `coordenacao` alteram (`LOCK_OVERRIDE_ROLES`).
+- Toda mudança de nota grava um `StudentSkillEvent`.
+
+Diário escolar e familiar usam as mesmas colunas de `diary_entries` com perguntas diferentes: filtre por `source` antes de agregar.
 
 ## Migrations
 
