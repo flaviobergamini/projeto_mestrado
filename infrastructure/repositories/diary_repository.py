@@ -3,6 +3,7 @@ import json
 from datetime import date
 from typing import Optional
 from sqlalchemy import select, func, delete
+from core.interfaces.i_diary_summary import IDiaryEntriesReader
 from infrastructure.database_context.database import Database
 from infrastructure.models.diary_entry import DiaryEntry
 from infrastructure.models.student import Student
@@ -52,7 +53,7 @@ def _to_dict(e: DiaryEntry) -> dict:
     }
 
 
-class DiaryRepository:
+class DiaryRepository(IDiaryEntriesReader):
     def __init__(self, database: Database) -> None:
         self.database = database
 

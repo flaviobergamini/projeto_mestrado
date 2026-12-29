@@ -26,6 +26,10 @@ class Settings:
     ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
     ADMIN_FULL_NAME = os.getenv("ADMIN_FULL_NAME", "")
 
+    # Tarefas agendadas (resumo automático). Ligadas só no Azure (que define WEBSITE_SITE_NAME), para que um computador
+    # de desenvolvimento, que usa o mesmo banco, não as execute. ENABLE_SCHEDULER=true/false força o valor.
+    SCHEDULER_ENABLED = os.getenv("ENABLE_SCHEDULER", str(bool(os.getenv("WEBSITE_SITE_NAME")))).strip().lower() == "true"
+
     FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
     API_URL = os.getenv("API_URL", "http://localhost:8000")
 

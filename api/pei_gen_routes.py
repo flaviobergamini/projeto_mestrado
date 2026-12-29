@@ -29,6 +29,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/pei-gen", tags=["PEI Generation"], dependencies=[Depends(guard_student_scope), Depends(guard_record('pei_id', Container.generated_pei_repository))])
 
+# Quem gera, edita e exclui PEI. Não depender só do nível por tela: ele só vale para perfil personalizado pelo admin.
+PEI_WRITERS = ("admin", "coordenacao")
+
 
 class UpdatePeiTextRequest(BaseModel):
     pei_text: str
@@ -51,7 +54,7 @@ class GeneratePEIRequest(BaseModel):
 @inject
 async def generate_pei(
     body: GeneratePEIRequest,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_roles(*PEI_WRITERS)),
     student_repo: StudentRepository = Depends(Provide[Container.student_repository]),
     rag: RagService = Depends(Provide[Container.rag_service]),
     gemini: GeminiService = Depends(Provide[Container.gemini_service]),
@@ -232,7 +235,7 @@ async def get_saved_pei(
 async def update_saved_pei(
     pei_id: str,
     body: UpdatePeiTextRequest,
-    current_user: dict = Depends(require_roles("admin", "coordenacao")),
+    current_user: dict = Depends(require_roles(*PEI_WRITERS)),
     pei_repo: GeneratedPeiRepository = Depends(Provide[Container.generated_pei_repository]),
 ):
     """Atualiza o texto de um PEI salvo (edição de seção na página de PEI estruturado)."""
@@ -284,7 +287,7 @@ async def download_pei_pdf(
 @inject
 async def delete_saved_pei(
     pei_id: str,
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(require_roles(*PEI_WRITERS)),
     pei_repo: GeneratedPeiRepository = Depends(Provide[Container.generated_pei_repository]),
 ):
     deleted = await pei_repo.delete(pei_id)

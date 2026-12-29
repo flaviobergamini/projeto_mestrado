@@ -2,6 +2,7 @@ import uuid
 from typing import Optional
 from sqlalchemy import select, desc
 
+from core.interfaces.i_diary_summary import IDiarySummaryRepository
 from infrastructure.database_context.database import Database
 from infrastructure.models.diary_summary import DiarySummary
 
@@ -20,14 +21,14 @@ def _to_dict(s: DiarySummary) -> dict:
     }
 
 
-class DiarySummaryRepository:
+class DiarySummaryRepository(IDiarySummaryRepository):
     def __init__(self, database: Database) -> None:
         self.database = database
 
     async def create(
         self,
         student_id: str,
-        author_user_id: str,
+        author_user_id: Optional[str],  # nulo = gerado automaticamente
         period_start: Optional[str],
         period_end: Optional[str],
         summary_text: str,
