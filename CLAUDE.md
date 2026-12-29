@@ -2,6 +2,8 @@
 
 API do SmartPEI: plataforma de apoio à educação inclusiva de alunos com TEA (diários, estudo de caso, habilidades BNCC, Kanban do PEI, perfil funcional e geração de PEI/chat com Gemini). Projeto de mestrado, com dados reais e sensíveis de crianças.
 
+**Conceito central: o SmartPEI é um PEI vivo.** O plano do aluno é o próprio sistema (diários, estudo de caso, perfil funcional, BNCC, relações, Kanban), sempre em atualização. O documento gerado é só um retrato em uma data. Uma função nova deve alimentar esse ciclo.
+
 Stack: Python 3.11, FastAPI, SQLAlchemy 2 async, PostgreSQL + pgvector (Supabase), Gemini. A interface web fica em outro repositório, `projeto_frontend_mestrado`. Uma mudança que afeta os dois vira uma branch e um pull request em cada.
 
 > **Este repositório é público.** Não escreva aqui (código, commits, pull requests ou este arquivo) senhas, chaves, dados de pessoas ou detalhes do ambiente de produção. As informações do ambiente ficam no `CLAUDE.md` do frontend, que é privado.
