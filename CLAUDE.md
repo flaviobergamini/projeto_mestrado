@@ -94,6 +94,17 @@ As dependências apontam para dentro: `api` → `core` ← `infrastructure`.
 - Prompts são editáveis pelo admin: registre-os em `core/constants/prompt_defaults.py` (`PROMPT_REGISTRY`) e leia pelo repositório de prompts. Nos que têm `json_output=True`, preserve o formato JSON.
 - Embeddings têm 768 dimensões (`Vector(768)`). O RAG fica em `infrastructure/services/rag_service.py`.
 
+### Notas das habilidades (estrelas, 0 a 5)
+
+Regras em `bncc_repository.py` e `pei_kanban_repository.py`. Confira todas antes de mudar uma:
+- Nota do professor vale na hora (`score_source = "teacher"`). A da IA entra como não confirmada e só vale depois de confirmada, com justificativa. Use só notas confirmadas em cálculos e relações.
+- `sync_skill_score`: quando um card entra ou sai de `done`, a nota é recalculada pela proporção de ações concluídas, a partir da última nota do professor. Cards `archived` não contam.
+- `_propagate_score`: mudar a nota de uma habilidade finalística copia a nota para as ligadas a ela.
+- Com 5 estrelas, só `admin` e `coordenacao` alteram (`LOCK_OVERRIDE_ROLES`).
+- Toda mudança de nota grava um `StudentSkillEvent`.
+
+Diário escolar e familiar usam as mesmas colunas de `diary_entries` com perguntas diferentes: filtre por `source` antes de agregar.
+
 ## Migrations
 
 - `alembic heads` e `alembic history` só leem arquivos. `alembic current` conecta ao banco.
