@@ -2,6 +2,7 @@ import asyncio
 from core.interfaces.i_ai_gateway import IAiGateway
 from core.interfaces.i_prompt_provider import IPromptProvider
 from infrastructure.repositories.ai_usage_repository import AiUsageRepository
+from infrastructure.services.ai_output_schemas import OUTPUT_SCHEMAS
 from infrastructure.services.anonymization_service import AnonymizationService, deanonymize, reanonymize, neutralize
 from infrastructure.services.bncc_context import BnccContext
 from infrastructure.services.gemini_service import GeminiService
@@ -37,6 +38,7 @@ class AiGateway(IAiGateway):
         text, usage = await asyncio.to_thread(
             self._gemini.generate_text_tracked, prompt=call["prompt"], system_instruction=system_instruction,
             cached_content=call["cached_content"], cache_fallback_prefix=call["cache_fallback_prefix"],
+            json_mode=True, response_schema=OUTPUT_SCHEMAS.get(operation),
         )
         await self._usage_repo.log(
             model=usage.model, operation=operation, input_tokens=usage.input_tokens,
