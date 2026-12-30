@@ -17,6 +17,7 @@ Stack: Python 3.11, FastAPI, SQLAlchemy 2 async, PostgreSQL + pgvector (Supabase
 - **Só fazer commit e push quando a pessoa pedir**, e push apenas da branch da tarefa.
 - **Nunca enviar arquivos `.env`**, senhas ou chaves. Antes do commit, confira `git status` e `git diff --staged`.
 - Mensagens de commit em inglês, com `feat:`, `fix:` ou `docs:`. O pull request explica o que mudou, por que e como testar.
+- **Guias em dia:** antes de abrir o pull request, confira se a mudança afeta este arquivo ou os guias do frontend (`docs/GUIA_DAS_TELAS.md` e `docs/BASE_PEDAGOGICA.md`), inclusive quando for uma função nova, ainda não descrita. Se afetar, atualize: aqui, no mesmo pull request; lá, em um pull request do frontend. Na descrição, escreva "Guias atualizados: ..." ou "Guias: não se aplica, porque ...".
 
 ## Dados e banco
 
@@ -149,4 +150,4 @@ Código sem uso: `core/permissions/scope.py` (nem importa; o escopo real está e
 - Confiáveis: `docs/MCP_SERVER.md`, `docs/RELATORIO_ANONIMIZACAO.md`, `scripts/README.md` (backup e restauração).
 - Desatualizados, confira no código: `ARQUITETURA_TECNICA.md` e `AUTH_README.md`.
 
-Ao mudar algo descrito aqui, atualize este arquivo no mesmo pull request.
+Para manter os guias atualizados, siga "Guias em dia", em "Como trabalhamos".
