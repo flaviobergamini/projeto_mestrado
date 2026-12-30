@@ -173,4 +173,4 @@ Código sem uso: `core/permissions/scope.py` (nem importa; o escopo real está e
 - Confiáveis: `docs/PROTECOES_IA.md`, `docs/MCP_SERVER.md`, `docs/RELATORIO_ANONIMIZACAO.md`, `scripts/README.md` (backup e restauração).
 - Desatualizados, confira no código: `ARQUITETURA_TECNICA.md` e `AUTH_README.md`.
 
-Para manter tudo isto atualizado, siga "Memória do projeto", no início.
+Ao mudar algo descrito aqui, atualize este arquivo no mesmo pull request.
