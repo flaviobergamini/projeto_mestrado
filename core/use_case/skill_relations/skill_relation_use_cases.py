@@ -9,6 +9,7 @@ from typing import Optional
 
 from core.interfaces.i_ai_gateway import IAiGateway
 from core.interfaces.i_prompt_provider import IPromptProvider
+from core.interfaces.i_safeguard_log import ISafeguardLog
 from core.interfaces.i_skill_relation_repository import ISkillRelationRepository, SkillRelationError
 from core.interfaces.i_student_reader import IStudentReader
 from core.kernel.result import Result
@@ -278,8 +279,9 @@ class GenerateSkillRelationsUseCase:
     anonimizado (+ o contexto anonimizado do aluno) e devolve um JSON; as relações válidas entram no documento do grafo."""
 
     def __init__(self, repository: ISkillRelationRepository, students: IStudentReader, ai: IAiGateway,
-                 prompts: IPromptProvider, settings) -> None:
+                 prompts: IPromptProvider, settings, safeguards: Optional[ISafeguardLog] = None) -> None:
         self.repository, self.students, self.ai, self.prompts, self.settings = repository, students, ai, prompts, settings
+        self.safeguards = safeguards
 
     async def build_request(self, student_id: str, skill_id: str) -> Result:
         if not await self.students.get_by_id(student_id):
@@ -350,6 +352,11 @@ class GenerateSkillRelationsUseCase:
                 created.append(rid)
 
         await self.repository.mutate(student_id, skill_id, change, user)
+        if self.safeguards:
+            proposed = [i for i in (raw.get("relations") or []) if isinstance(i, dict)][:MAX_RELATIONS]
+            unknown = sum(str(i.get("code") or "").strip() not in by_code for i in proposed)
+            await self.safeguards.record("skill_relations", "relation_created", len(created))
+            await self.safeguards.record("skill_relations", "unknown_code_discarded", unknown)
         return Result.ok({"created": len(created), "skipped": len(raw.get("relations") or []) - len(created)})
 
 
@@ -358,8 +365,13 @@ class GenerateRelationAdaptationsUseCase:
     Grava no plano da finalística (o mesmo que alimenta o Kanban); regerar atualiza a mesma adaptação."""
 
     def __init__(self, repository: ISkillRelationRepository, students: IStudentReader, ai: IAiGateway,
-                 prompts: IPromptProvider, settings) -> None:
+                 prompts: IPromptProvider, settings, safeguards: Optional[ISafeguardLog] = None) -> None:
         self.repository, self.students, self.ai, self.prompts, self.settings = repository, students, ai, prompts, settings
+        self.safeguards = safeguards
+
+    async def _record(self, event: str) -> None:
+        if self.safeguards:
+            await self.safeguards.record("skill_adaptations", event)
 
     async def build_request(self, student_id: str, skill_id: str) -> Result:
         """Monta exatamente o que vai para a IA (usado na geração e na pré-visualização)."""
@@ -412,10 +424,12 @@ class GenerateRelationAdaptationsUseCase:
 
         adaptation = self.ai.deanonymize(str(raw.get("adaptation") or ""), name_map).strip()
         if not adaptation:
+            await self._record("response_incomplete")
             return Result.err("A IA não devolveu a adaptação. Tente novamente.")
         justification = self.ai.deanonymize(str(raw.get("justification") or ""), name_map).strip()
         actions = [self.ai.deanonymize(str(a), name_map).strip() for a in (raw.get("actions") or []) if str(a).strip()][:6]
         if not actions:
+            await self._record("response_incomplete")
             return Result.err("A IA não devolveu ações práticas. Tente novamente.")
         # a IA só reescreve a própria adaptação se ninguém a editou; editada, ela fica e a nova entra ao lado
         previous = next((g for g in await self.repository.plan_adaptations(student_id, skill_id)
@@ -435,4 +449,6 @@ class GenerateRelationAdaptationsUseCase:
             d["adaptation_hash"] = _fingerprint(saved)
 
         await self.repository.mutate(student_id, skill_id, change, user)
+        await self._record("edited_adaptation_preserved" if kept_edited
+                           else "adaptation_overwritten" if previous else "adaptation_created")
         return Result.ok({"adapted": 1, "actions": len(actions), "kept_edited": kept_edited})

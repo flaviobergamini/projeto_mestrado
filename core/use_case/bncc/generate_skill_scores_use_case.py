@@ -27,7 +27,8 @@ def student_year(grade: Optional[str]) -> Optional[int]:
 
 
 class GenerateSkillScoresUseCase:
-    def __init__(self, repository, students, ai, prompts, settings) -> None:
+    def __init__(self, repository, students, ai, prompts, settings, safeguards=None) -> None:
+        self.safeguards = safeguards
         self.repository, self.students, self.ai, self.prompts, self.settings = repository, students, ai, prompts, settings
 
     async def build_request(self, student_id: str) -> Result:
@@ -83,12 +84,15 @@ class GenerateSkillScoresUseCase:
         v = built.value
         by_code = {t["code"]: t for t in v["targets"]}
         answers: dict[str, dict] = {}  # código -> resposta da IA (primeira válida)
+        unknown: set[str] = set()  # códigos que a IA devolveu sem terem sido enviados
 
         def collect(items: list[dict]) -> None:
             for item in items:
                 code = str(item.get("code") or "").strip()
                 if code in by_code and code not in answers:  # anti-alucinação: só habilidades enviadas
                     answers[code] = item
+                elif code not in by_code:
+                    unknown.add(code)
 
         try:
             collect(await self._ask(student_id, v, v["prompt"], user))
@@ -127,5 +131,11 @@ class GenerateSkillScoresUseCase:
         unscored = [r["skill_id"] for r in results if r["status"] in ("no_evidence", "invalid", "not_returned")]
         if unscored:  # sem estrela da IA: desmarca "Trabalhar com a IA" (o motivo fica na Análise da IA)
             await self.repository.exclude_from_ai(student_id, unscored)
+        if self.safeguards:
+            await self.safeguards.record("skill_scores", "unknown_code_discarded", len(unknown))
+            for status, event in (("filled", "rating_suggested"), ("no_evidence", "rating_no_evidence"),
+                                  ("invalid", "rating_rejected"), ("not_returned", "rating_not_returned"),
+                                  ("skipped", "existing_rating_preserved")):
+                await self.safeguards.record("skill_scores", event, sum(r["status"] == status for r in results))
         return Result.ok({"filled": len(applied), "evaluated": len(v["targets"]), "results": results,
                           "system": v["system"], "prompt": v["prompt"]})

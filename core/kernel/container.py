@@ -31,6 +31,7 @@ from infrastructure.repositories.municipality_repository import MunicipalityRepo
 from infrastructure.repositories.app_settings_repository import AppSettingsRepository
 from infrastructure.repositories.audit_repository import AuditRepository
 from infrastructure.repositories.ai_usage_repository import AiUsageRepository
+from infrastructure.repositories.safeguard_log_repository import SafeguardLogRepository
 from infrastructure.repositories.links_repository import LinksRepository
 from infrastructure.repositories.diary_summary_repository import DiarySummaryRepository
 from infrastructure.repositories.metrics_repository import MetricsRepository
@@ -123,6 +124,7 @@ class Container(containers.DeclarativeContainer):
     audit_repository = providers.Factory(AuditRepository, database=database)
 
     ai_usage_repository = providers.Factory(AiUsageRepository, database=database)
+    safeguard_log_repository = providers.Factory(SafeguardLogRepository, database=database)
 
     # Singleton: guarda o nome/validade do cache explícito do catálogo BNCC entre requisições.
     bncc_context = providers.Singleton(BnccContext, database=database, gemini=gemini_service, usage_repo=ai_usage_repository)
@@ -189,7 +191,7 @@ class Container(containers.DeclarativeContainer):
 
     ai_gateway = providers.Factory(
         AiGateway, gemini=gemini_service, usage_repo=ai_usage_repository, anonymization=anonymization_service,
-        bncc_context=bncc_context, prompts=prompt_repository,
+        bncc_context=bncc_context, prompts=prompt_repository, safeguards=safeguard_log_repository,
     )
 
     diary_summary_writer = providers.Factory(
@@ -229,15 +231,15 @@ class Container(containers.DeclarativeContainer):
     skill_relation_use_cases = providers.Factory(SkillRelationUseCases, repository=skill_relation_repository)
     generate_skill_scores_use_case = providers.Factory(
         GenerateSkillScoresUseCase, repository=bncc_repository, students=student_repository, ai=ai_gateway,
-        prompts=prompt_repository, settings=app_settings_repository,
+        prompts=prompt_repository, settings=app_settings_repository, safeguards=safeguard_log_repository,
     )
     generate_skill_relations_use_case = providers.Factory(
         GenerateSkillRelationsUseCase, repository=skill_relation_repository, students=student_repository, ai=ai_gateway,
-        prompts=prompt_repository, settings=app_settings_repository,
+        prompts=prompt_repository, settings=app_settings_repository, safeguards=safeguard_log_repository,
     )
     generate_relation_adaptations_use_case = providers.Factory(
         GenerateRelationAdaptationsUseCase, repository=skill_relation_repository, students=student_repository, ai=ai_gateway,
-        prompts=prompt_repository, settings=app_settings_repository,
+        prompts=prompt_repository, settings=app_settings_repository, safeguards=safeguard_log_repository,
     )
     generate_skill_summary_use_case = providers.Factory(
         GenerateSkillSummaryUseCase, repository=skill_plan_repository, students=student_repository, ai=ai_gateway,
