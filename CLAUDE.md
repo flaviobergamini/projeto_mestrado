@@ -128,7 +128,7 @@ As dependências apontam para dentro: `api` → `core` ← `infrastructure`.
 ### Notas das habilidades (estrelas, 0 a 5)
 
 Regras em `bncc_repository.py` e `pei_kanban_repository.py`. Confira todas antes de mudar uma:
-- Nota do professor vale na hora (`score_source = "teacher"`). A da IA entra como não confirmada e só vale depois de confirmada, com justificativa. Use só notas confirmadas em cálculos e relações.
+- Nota do professor vale na hora (`score_source = "teacher"`). A da IA entra como não confirmada e só vale depois de confirmada, com justificativa. Use só notas confirmadas em cálculos e relações (ver `docs/NOTA_PENDENTE_RELACOES.md`).
 - `sync_skill_score`: quando um card entra ou sai de `done`, a nota é recalculada pela proporção de ações concluídas, a partir da última nota do professor. Cards `archived` não contam.
 - `_propagate_score`: mudar a nota de uma habilidade finalística copia a nota para as ligadas a ela.
 - Com 5 estrelas, só `admin` e `coordenacao` alteram (`LOCK_OVERRIDE_ROLES`).

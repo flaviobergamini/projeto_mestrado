@@ -51,7 +51,7 @@ def _for_ai(brief: dict) -> bool:
 
 
 def _public(brief: dict) -> dict:
-    return {**{k: brief[k] for k in ("id", "code", "grade", "area", "description", "score")}, "is_base": bool(brief.get("is_base"))}
+    return {**{k: brief[k] for k in ("id", "code", "grade", "area", "description")}, "score": _stars(brief), "is_base": bool(brief.get("is_base"))}
 
 
 async def build_view(repo: ISkillRelationRepository, student_id: str, skill_id: str) -> Optional[dict]:
@@ -81,7 +81,7 @@ async def build_view(repo: ISkillRelationRepository, student_id: str, skill_id: 
             "adaptation": r.get("adaptation") or "", "actions": r.get("actions") or [],
             "source": r.get("origin") or "manual", "created_by": None, "x": r.get("x"), "y": r.get("y"),
         })
-    return {"skill": {k: v for k, v in info.items() if k != "observation"}, "relations": relations,
+    return {"skill": {**{k: v for k, v in info.items() if k != "observation"}, "score": _stars(info)}, "relations": relations,
             "revision": revision, "document": doc, "adaptations": adaptations}  # plano da finalística (alimenta o Kanban)
 
 

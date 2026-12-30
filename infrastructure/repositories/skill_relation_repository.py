@@ -83,7 +83,7 @@ class SkillRelationRepository(ISkillRelationRepository):
             if linked_ids - set(scores):
                 for sc in (await session.execute(select(StudentSkillScore).where(
                         StudentSkillScore.student_id == student_id, StudentSkillScore.skill_id.in_(linked_ids)))).scalars().all():
-                    scores.setdefault(sc.skill_id, sc.score or 0)
+                    scores.setdefault(sc.skill_id, (sc.score or 0) if sc.score_confirmed else 0)
 
             def items(skill_id: str) -> list[dict]:  # os nós ligados à finalística (para listar no card)
                 out = []
@@ -124,9 +124,11 @@ class SkillRelationRepository(ISkillRelationRepository):
                 )).all():
                     briefs[sk.id] = {**_brief(sk, (rel_sc.score or 0) if rel_sc else 0, (rel_sc.observation or "") if rel_sc else ""),
                                      "is_base": bool(rel_sc.is_base) if rel_sc else False,
-                                     "score_justification": (rel_sc.score_justification or "") if rel_sc else ""}
+                                     "score_justification": (rel_sc.score_justification or "") if rel_sc else "",
+                                     "confirmed": bool(rel_sc.score_confirmed) if rel_sc else False}
             info = {**_brief(skill, sc.score if sc else 0, (sc.observation or "") if sc else ""),
-                    "finalistic": bool(sc.finalistic) if sc else False, "is_base": bool(sc.is_base) if sc else False}
+                    "finalistic": bool(sc.finalistic) if sc else False, "is_base": bool(sc.is_base) if sc else False,
+                    "confirmed": bool(sc.score_confirmed) if sc else False}
             plan = [{k: g.get(k) for k in ("id", "adaptation", "justification", "actions")}
                     for g in (normalize_adaptations(sc.actions) if sc else [])]
             return {"info": info, "doc": doc, "revision": revision, "briefs": briefs, "adaptations": plan}
