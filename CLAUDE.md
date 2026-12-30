@@ -8,6 +8,28 @@ Stack: Python 3.11, FastAPI, SQLAlchemy 2 async, PostgreSQL + pgvector (Supabase
 
 > **Este repositório é público.** Não escreva aqui (código, commits, pull requests ou este arquivo) senhas, chaves, dados de pessoas ou detalhes do ambiente de produção. As informações do ambiente ficam no `CLAUDE.md` do frontend, que é privado.
 
+## Memória do projeto
+
+Os arquivos `.md` do GitHub são a memória do SmartPEI. Eles valem para qualquer pessoa e **qualquer IA** que trabalhe no projeto. Conversa com IA não é memória: o que não for escrito aqui se perde.
+
+| Pergunta | Onde está |
+|---|---|
+| Como trabalhar e como o código é organizado? | Este arquivo e o `CLAUDE.md` do frontend |
+| O que está sendo feito, o que falta e o que já foi decidido? | frontend: `docs/ANDAMENTO.md` |
+| Como cada tela funciona e quem vê? | frontend: `docs/GUIA_DAS_TELAS.md` |
+| Por que é assim, na pedagogia e na lei? | frontend: `docs/BASE_PEDAGOGICA.md` |
+
+**Antes de começar:** atualize a `develop`, leia este arquivo e o `ANDAMENTO.md`, e veja os pull requests abertos, para não repetir nem desfazer o trabalho de alguém. Leia os outros guias quando a tarefa tocar no assunto.
+
+**Antes de abrir o pull request**, atualize no mesmo pull request:
+1. **Como funciona:** o guia da parte que mudou, inclusive se for uma função nova, ainda não descrita.
+2. **Andamento:** tire do `ANDAMENTO.md` o que ficou pronto e acrescente o que ficou faltando e as decisões tomadas, com data e motivo.
+3. **Descrição do pull request:** escreva "Memória atualizada: ..." ou "Memória: não se aplica, porque ...".
+
+Os arquivos marcados com "frontend" ficam em `projeto_frontend_mestrado`, que é privado, e mudam por um pull request lá. Se não tiver esse repositório, peça à pessoa; não siga supondo o que está neles.
+
+**Ao escrever:** registre só o que foi confirmado no código ou decidido por uma pessoa, e diga quando algo não foi verificado. Corrija ou apague o que ficou velho, em vez de só acrescentar. Nunca coloque senhas, chaves ou dados de alunos, famílias e profissionais.
+
 ## Como trabalhamos
 
 - **Nunca fazer push direto na `main` nem na `develop`.** Push na `main` publica em produção no Azure. A `develop` segue a mesma regra porque pode estar ligada a outra publicação.
@@ -17,7 +39,7 @@ Stack: Python 3.11, FastAPI, SQLAlchemy 2 async, PostgreSQL + pgvector (Supabase
 - **Só fazer commit e push quando a pessoa pedir**, e push apenas da branch da tarefa.
 - **Nunca enviar arquivos `.env`**, senhas ou chaves. Antes do commit, confira `git status` e `git diff --staged`.
 - Mensagens de commit em inglês, com `feat:`, `fix:` ou `docs:`. O pull request explica o que mudou, por que e como testar.
-- **Guias em dia:** antes de abrir o pull request, confira se a mudança afeta este arquivo ou os guias do frontend (`docs/GUIA_DAS_TELAS.md` e `docs/BASE_PEDAGOGICA.md`), inclusive quando for uma função nova, ainda não descrita. Se afetar, atualize: aqui, no mesmo pull request; lá, em um pull request do frontend. Na descrição, escreva "Guias atualizados: ..." ou "Guias: não se aplica, porque ...".
+- **Memória em dia:** todo pull request segue a seção "Memória do projeto", acima.
 
 ## Dados e banco
 
@@ -150,4 +172,4 @@ Código sem uso: `core/permissions/scope.py` (nem importa; o escopo real está e
 - Confiáveis: `docs/MCP_SERVER.md`, `docs/RELATORIO_ANONIMIZACAO.md`, `scripts/README.md` (backup e restauração).
 - Desatualizados, confira no código: `ARQUITETURA_TECNICA.md` e `AUTH_README.md`.
 
-Para manter os guias atualizados, siga "Guias em dia", em "Como trabalhamos".
+Para manter tudo isto atualizado, siga "Memória do projeto", no início.
