@@ -1,7 +1,9 @@
 import asyncio
 from core.interfaces.i_ai_gateway import IAiGateway
 from core.interfaces.i_prompt_provider import IPromptProvider
+from core.interfaces.i_safeguard_log import ISafeguardLog
 from infrastructure.repositories.ai_usage_repository import AiUsageRepository
+from infrastructure.services.ai_output_schemas import OUTPUT_SCHEMAS
 from infrastructure.services.anonymization_service import AnonymizationService, deanonymize, reanonymize, neutralize
 from infrastructure.services.bncc_context import BnccContext
 from infrastructure.services.gemini_service import GeminiService
@@ -13,7 +15,9 @@ class AiGateway(IAiGateway):
         self, gemini: GeminiService, usage_repo: AiUsageRepository, anonymization: AnonymizationService,
         bncc_context: BnccContext,
         prompts: IPromptProvider,
+        safeguards: ISafeguardLog | None = None,
     ) -> None:
+        self._safeguards = safeguards
         self._prompts = prompts
         self._bncc_context = bncc_context
         self._gemini = gemini
@@ -37,13 +41,24 @@ class AiGateway(IAiGateway):
         text, usage = await asyncio.to_thread(
             self._gemini.generate_text_tracked, prompt=call["prompt"], system_instruction=system_instruction,
             cached_content=call["cached_content"], cache_fallback_prefix=call["cache_fallback_prefix"],
+            json_mode=True, response_schema=OUTPUT_SCHEMAS.get(operation),
         )
         await self._usage_repo.log(
             model=usage.model, operation=operation, input_tokens=usage.input_tokens,
             output_tokens=usage.output_tokens, total_tokens=usage.total_tokens,
             duration_ms=usage.duration_ms, cached_tokens=usage.cached_tokens, user_id=user_id,
         )
-        return parse_model_json(text)
+        try:
+            parsed = parse_model_json(text)
+        except ValueError:
+            await self._record(operation, "json_rejected")
+            raise
+        await self._record(operation, "json_accepted")
+        return parsed
+
+    async def _record(self, operation: str, event: str) -> None:
+        if self._safeguards:
+            await self._safeguards.record(operation, event)
 
     async def generate_text(self, operation: str, system_instruction: str, prompt: str, user_id: str | None) -> str:
         text, usage = await asyncio.to_thread(
