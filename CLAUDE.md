@@ -117,6 +117,7 @@ As dependências apontam para dentro: `api` → `core` ← `infrastructure`.
 - Nos use cases, chame a IA pela interface `IAiGateway`. Ela monta o contexto anonimizado e registra o consumo em `ai_usage_logs`. Se usar o `GeminiService` direto (rotas legadas), faça as duas coisas à mão.
 - O contexto vem de `AnonymizationService.build_context`, sempre de um único aluno. A correspondência marcador → nome só existe em memória. Ver `docs/RELATORIO_ANONIMIZACAO.md`.
 - Prompts são editáveis pelo admin: registre-os em `core/constants/prompt_defaults.py` (`PROMPT_REGISTRY`) e leia pelo repositório de prompts. Nos que têm `json_output=True`, preserve o formato JSON.
+- `IAiGateway.generate_json` usa o modo JSON da API; operações com esquema de resposta ficam em `infrastructure/services/ai_output_schemas.py`. Ver `docs/SAIDA_JSON_IA.md`.
 - Embeddings têm 768 dimensões (`Vector(768)`). O RAG fica em `infrastructure/services/rag_service.py`.
 
 ### Tarefas agendadas

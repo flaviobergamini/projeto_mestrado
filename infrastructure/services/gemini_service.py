@@ -73,6 +73,7 @@ class GeminiService:
     def generate_text_tracked(
         self, prompt: str, system_instruction: str | None = None,
         cached_content: str | None = None, cache_fallback_prefix: str | None = None,
+        json_mode: bool = False, response_schema: dict | None = None,
     ) -> tuple[str, UsageData]:
         """Generate text and return (text, UsageData) for usage tracking.
 
@@ -104,6 +105,11 @@ class GeminiService:
         system_instruction = scrub_patterns(system_instruction) if system_instruction else system_instruction
         client = genai.Client(api_key=self.api_key)
         thinking_config = types.ThinkingConfig(thinking_budget=3000)
+        # Modo JSON da API: quem espera JSON não depende só do pedido no prompt (o modelo às vezes devolvia
+        # uma chave a mais antes do "]", e a resposta inteira era descartada).
+        output_config = {"response_mime_type": "application/json"} if json_mode or response_schema else {}
+        if response_schema:
+            output_config["response_schema"] = response_schema
 
         def _call(contents: str, cached: str | None):
             if cached:
@@ -113,13 +119,14 @@ class GeminiService:
                         if system_instruction else contents)
                 cfg = types.GenerateContentConfig(
                     cached_content=cached, temperature=0.2, max_output_tokens=14000, thinking_config=thinking_config,
+                    **output_config,
                 )
                 return client.models.generate_content(model=self.model_name, contents=body, config=cfg)
             cfg = types.GenerateContentConfig(
                 system_instruction=system_instruction, temperature=0.2, max_output_tokens=14000,
-                thinking_config=thinking_config,
+                thinking_config=thinking_config, **output_config,
             ) if system_instruction else types.GenerateContentConfig(
-                temperature=0.2, max_output_tokens=14000, thinking_config=thinking_config,
+                temperature=0.2, max_output_tokens=14000, thinking_config=thinking_config, **output_config,
             )
             return client.models.generate_content(model=self.model_name, contents=contents, config=cfg)
 
