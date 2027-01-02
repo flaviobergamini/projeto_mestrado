@@ -33,7 +33,7 @@ Na execução final, as 91 respostas das três funções (notas, relações e ad
 
 ## Limites
 
-- Perfil funcional e rascunho do plano de habilidades passam a usar o modo JSON, mas **não foram testados com o modelo real**.
+- Perfil funcional e rascunho do plano de habilidades passam a usar o modo JSON, e foram conferidos com o modelo real em 02/01/2027, com um aluno fictício: uma geração de cada, com JSON aceito na primeira tentativa. É uma amostra pequena; acompanhe a proporção de `json_rejected` em `ai_safeguard_events`.
 - Os prompts são editáveis pelo administrador. Nas relações, o esquema fixa os campos `code`, `arrow` e `reason`; mudar o formato só no prompt não terá efeito.
 - A medição usou poucos alunos e um só modelo; vale repetir ao trocar de modelo.
 - Na medição final, os conjuntos de relações variaram mais entre execuções. Não se sabe se é efeito do esquema.
