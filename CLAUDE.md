@@ -119,6 +119,7 @@ As dependências apontam para dentro: `api` → `core` ← `infrastructure`.
 - Prompts são editáveis pelo admin: registre-os em `core/constants/prompt_defaults.py` (`PROMPT_REGISTRY`) e leia pelo repositório de prompts. Nos que têm `json_output=True`, preserve o formato JSON.
 - `IAiGateway.generate_json` usa o modo JSON da API; operações com esquema de resposta ficam em `infrastructure/services/ai_output_schemas.py`. Ver `docs/SAIDA_JSON_IA.md`.
 - Embeddings têm 768 dimensões (`Vector(768)`). O RAG fica em `infrastructure/services/rag_service.py`.
+- O que as proteções sobre a resposta da IA fazem é contado em `ai_safeguard_events` (`ISafeguardLog`), sem texto nem identificação. Ver `docs/PROTECOES_IA.md`.
 
 ### Tarefas agendadas
 
@@ -170,7 +171,7 @@ Código sem uso: `core/permissions/scope.py` (nem importa; o escopo real está e
 
 ## Documentação existente
 
-- Confiáveis: `docs/MCP_SERVER.md`, `docs/RELATORIO_ANONIMIZACAO.md`, `scripts/README.md` (backup e restauração).
+- Confiáveis: `docs/PROTECOES_IA.md`, `docs/MCP_SERVER.md`, `docs/RELATORIO_ANONIMIZACAO.md`, `scripts/README.md` (backup e restauração).
 - Desatualizados, confira no código: `ARQUITETURA_TECNICA.md` e `AUTH_README.md`.
 
 Para manter tudo isto atualizado, siga "Memória do projeto", no início.

@@ -1,6 +1,7 @@
 from .municipality import Municipality
 from .role_permission import RolePermission
 from .app_setting import AppSetting
+from .ai_safeguard_event import AiSafeguardEvent
 from .school import School
 from .teacher import Teacher
 from .student import Student
@@ -50,4 +51,5 @@ __all__ = [
     "PdiEmbeddingGemini",
     "RolePermission",
     "AppSetting",
+    "AiSafeguardEvent",
 ]
